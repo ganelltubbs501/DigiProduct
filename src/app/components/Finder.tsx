@@ -1,9 +1,9 @@
 "use client";
 import { useActionState } from "react";
-import { runFinder, type FinderState } from "@/app/actions/distribution";
+import { runFinder, type FinderState, type SavedFinderRun } from "@/app/actions/distribution";
 
-export function Finder({ productId }: { productId: string }) {
-  const [state, action, pending] = useActionState<FinderState, FormData>(runFinder, undefined);
+export function Finder({ productId, lastRun }: { productId: string; lastRun?: SavedFinderRun }) {
+  const [state, action, pending] = useActionState<FinderState, FormData>(runFinder, lastRun ? { result: lastRun } : undefined);
   return (
     <div className="card">
       <div className="spread">
@@ -24,6 +24,7 @@ export function Finder({ productId }: { productId: string }) {
           ) : (
             <span className="badge warn">From model knowledge, not live data: verify each channel exists</span>
           )}
+          <span className="muted"> Last search {new Date(state.result.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}.</span>
           {state.result.sources && state.result.sources.length > 0 && (
             <details style={{ marginTop: 6 }}>
               <summary>Sources</summary>

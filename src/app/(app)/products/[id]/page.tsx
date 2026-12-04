@@ -36,6 +36,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
           </div>
         </div>
         <div className="row">
+          <a className="btn" href={`/api/products/${p.id}/pdf`} target="_blank" rel="noopener">Preview PDF</a>
           {p.status === "published" && <Link className="btn" href={`/p/${p.slug}`} target="_blank">View store page</Link>}
           <form action={setPublished}>
             <input type="hidden" name="id" value={p.id} />

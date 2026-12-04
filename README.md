@@ -11,10 +11,10 @@ It covers the whole build-and-launch loop: **find a topic people already pay for
 | **Dashboard** | `/dashboard` | Revenue, sales, launch checklist, next step, pipeline and Academy progress in one place. |
 | **Academy** | `/academy` | A four-stage curriculum (Research → Build → Launch → Grow). Each lesson ends with a button into the matching tool, and progress is tracked. |
 | **Demand Lab** | `/research` | Idea generation from your skills or from a creator brief, plus **transparent topic scoring** on five signals with published weights. Claude first searches the web for evidence (paid products, prices, reviews, communities, complaints), then estimates each signal from it, with sources listed. Every signal is a slider you can change. |
-| **Products** | `/products` | AI outline, then AI drafting section by section (streamed, with your own notes and examples fed in), editable Markdown, reordering, word counts, pricing and a store listing. |
+| **Products** | `/products` | AI outline, then AI drafting section by section (streamed, with your own notes and examples fed in), editable Markdown, reordering, word counts, pricing, a store listing, and a **Preview PDF** of exactly what buyers get. |
 | **Launch Studio** | `/studio` | 22 specialised copy agents (positioning, headlines, objections, offer, sales page, listing, FAQ, guarantee, launch sequence, welcome email, newsletter, Meta ads, search ads, video scripts, threads, content calendar, community posts, creator pitch, follow-ups, affiliate kit, support replies, review requests). Output is saved per product and editable. |
-| **Storefront** | `/p/[slug]` | Public product page with Stripe Checkout and automatic delivery to a private buyer page (`/download/[token]`) plus a Markdown download. Runs in test mode without Stripe. |
-| **Audience Finder** | `/distribution` | Searches the web for communities, creator types and search queries where buyers gather (with sources), then tracks each channel (idea → researching → active → converting → dropped). |
+| **Storefront** | `/p/[slug]` | Public product page with Stripe Checkout and automatic delivery to a private buyer page (`/download/[token]`) with a formatted **PDF download** (cover, linked contents, bookmarks, page numbers) and a Markdown copy. Runs in test mode without Stripe. |
+| **Audience Finder** | `/distribution` | Searches the web for communities, creator types and search queries where buyers gather (with sources), then tracks each channel (idea → researching → active → converting → dropped). The latest search for each product, sources included, stays on the page. |
 | **Partner CRM** | `/partners` | Kanban pipeline for creator partnerships on revenue splits: activity log, linked products, and automatic owed/your-share accounting. |
 | **Sales** | `/sales` | All orders with partner splits. |
 | **Launch Review** | `/review` | A scored diagnosis (market, offer, product completeness, sales page, distribution effort, assets) from real product data, with a 14-day action plan. Flags products live 60+ days with no sales. |
@@ -103,6 +103,8 @@ src/
     db.ts, schema.ts Postgres connection (postgres.js or PGlite) and schema
     sql.ts           `?` → `$n` placeholder conversion (unit-tested)
     markdown.ts      Markdown rendering with raw HTML disabled
+    pdf.ts           Markdown → PDF (cover, contents, bookmarks, page numbers; unit-tested)
+    delivery.ts      PDF and Markdown download responses
   app/
     (public)/        Landing, login, signup
     (store)/         Public store page and buyer download page
@@ -116,7 +118,7 @@ tests/               Unit tests
 ## Notes and limits
 
 - Web research adds cost and time: a topic score or audience search usually takes 1–3 minutes. Prices in the results are copied from search results, which can lag behind the live page, so check a source before quoting a number. Turn it off with `DP_WEB_RESEARCH=off`.
-- Audience Finder sources are shown with each search result but aren't stored; the channels it finds are.
-- Uploaded files (PDFs, images) aren't supported yet. Products are delivered as rendered pages and Markdown.
+- PDFs use the standard PDF fonts, which cover Western European languages. Emoji and characters outside that set are converted or left out (for example → becomes ->).
+- Uploading your own files (existing PDFs, images, templates) isn't supported yet. Products are written in the app and delivered as a web page, a PDF and Markdown.
 - Refunds are handled in Stripe; the order status here isn't updated on refund.
 - Back up your Postgres database like any other. Locally, the embedded database is the `data/pglite` folder.

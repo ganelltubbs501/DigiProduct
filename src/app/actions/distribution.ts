@@ -8,7 +8,8 @@ import { ownedProduct } from "@/lib/products";
 
 import { CHANNEL_STATUSES } from "@/lib/constants";
 
-export type FinderState = { result?: FinderResult; error?: string } | undefined;
+export type SavedFinderRun = Omit<FinderResult, "channels"> & { created_at: string };
+export type FinderState = { result?: SavedFinderRun; error?: string } | undefined;
 
 export async function runFinder(_: FinderState, form: FormData): Promise<FinderState> {
   const user = await requireUser();
@@ -22,8 +23,11 @@ export async function runFinder(_: FinderState, form: FormData): Promise<FinderS
         id(), user.id, p.id, c.name, c.platform, c.url, Math.max(0, Math.round(c.est_audience)), c.why_buyers_are_here, c.angle, now(),
       );
     }
+    // Keep the search's sources, queries and creator types (the channels above are stored separately).
+    const { channels: _channels, ...summary } = result;
+    await run("INSERT INTO finder_runs (id, user_id, product_id, result_json, created_at) VALUES (?, ?, ?, ?, ?)", id(), user.id, p.id, JSON.stringify(summary), now());
     revalidatePath("/distribution");
-    return { result };
+    return { result: { ...summary, created_at: now() } };
   } catch (err) {
     return { error: err instanceof AIError ? err.message : "Audience search failed." };
   }

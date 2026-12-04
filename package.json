@@ -18,6 +18,7 @@
     "@electric-sql/pglite": "^0.5.15",
     "marked": "^15.0.12",
     "next": "^15.5.29",
+    "pdfkit": "^0.20.2",
     "postgres": "^3.4.9",
     "react": "^19.1.10",
     "react-dom": "^19.1.10",
@@ -27,6 +28,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.20.5",
+    "@types/pdfkit": "^0.17.7",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "typescript": "5.9"

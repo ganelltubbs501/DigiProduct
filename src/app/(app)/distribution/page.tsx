@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
-import { all } from "@/lib/db";
-import { addChannel, deleteChannel, setChannelStatus } from "@/app/actions/distribution";
+import { all, get, parseJSON } from "@/lib/db";
+import { addChannel, deleteChannel, setChannelStatus, type SavedFinderRun } from "@/app/actions/distribution";
 import { CHANNEL_STATUSES } from "@/lib/constants";
 import { Finder } from "@/app/components/Finder";
 import { ProductPicker } from "@/app/components/ProductPicker";
@@ -22,6 +22,10 @@ export default async function DistributionPage({ searchParams }: { searchParams:
     "SELECT * FROM channels WHERE product_id = ? AND user_id = ? ORDER BY CASE status WHEN 'converting' THEN 0 WHEN 'active' THEN 1 WHEN 'researching' THEN 2 WHEN 'idea' THEN 3 ELSE 4 END, est_audience DESC",
     selected.id, user.id,
   );
+  const run = await get<{ result_json: string; created_at: string }>(
+    "SELECT result_json, created_at FROM finder_runs WHERE product_id = ? AND user_id = ? ORDER BY created_at DESC LIMIT 1", selected.id, user.id,
+  );
+  const lastRun = run ? { ...parseJSON<Omit<SavedFinderRun, "created_at">>(run.result_json, { search_queries: [], creator_types: [], warnings: [] }), created_at: run.created_at } : undefined;
   const reach = channels.filter((c) => c.status === "active" || c.status === "converting").reduce((n, c) => n + c.est_audience, 0);
 
   return (
@@ -30,7 +34,7 @@ export default async function DistributionPage({ searchParams }: { searchParams:
         <div><h1>Audience Finder</h1><p>Find groups of buyers who already exist, then track what you&apos;ve done in each one. You don&apos;t need ads to start.</p></div>
         <ProductPicker products={products} selected={selected.id} basePath="/distribution" />
       </div>
-      <Finder productId={selected.id} />
+      <Finder key={selected.id} productId={selected.id} lastRun={lastRun} />
       <div className="grid grid-3 mt">
         <div className="card stat"><div className="stat-label">Channels tracked</div><div className="stat-value">{channels.length}</div></div>
         <div className="card stat"><div className="stat-label">Active / converting</div><div className="stat-value">{channels.filter((c) => c.status === "active" || c.status === "converting").length}</div></div>

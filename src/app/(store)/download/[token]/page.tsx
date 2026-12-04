@@ -32,7 +32,10 @@ export default async function DownloadPage({ params, searchParams }: Props) {
       {order.test_mode === 1 && <div className="notice">Test-mode order: no payment was taken.</div>}
       <div className="spread">
         <h1 style={{ margin: 0 }}>{product.title}</h1>
-        <a className="btn" href={`/api/download/${token}`}>Download (.md)</a>
+        <div className="row" style={{ gap: 8 }}>
+          <a className="btn primary" href={`/api/download/${token}`}>Download PDF</a>
+          <a className="btn" href={`/api/download/${token}?format=md`}>Markdown</a>
+        </div>
       </div>
       <p className="muted">{product.tagline}</p>
       <div className="card mt">
