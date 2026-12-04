@@ -10,6 +10,11 @@ export type User = {
   name: string;
   skills: string;
   leaderboard_opt_in: number;
+  public_name: string;
+  leaderboard_revenue: "hidden" | "range" | "exact";
+  followups_enabled: number;
+  checkin_days: number;
+  review_days: number;
   challenge_started_at: string | null;
   created_at: string;
 };
@@ -57,7 +62,8 @@ export async function currentUser(): Promise<User | null> {
   const token = jar.get(COOKIE)?.value;
   if (!token) return null;
   const user = await get<User>(
-    `SELECT u.id, u.email, u.name, u.skills, u.leaderboard_opt_in, u.challenge_started_at, u.created_at
+    `SELECT u.id, u.email, u.name, u.skills, u.leaderboard_opt_in, u.public_name, u.leaderboard_revenue,
+            u.followups_enabled, u.checkin_days, u.review_days, u.challenge_started_at, u.created_at
      FROM sessions s JOIN users u ON u.id = s.user_id
      WHERE s.token = ? AND s.expires_at > ?`,
     token,

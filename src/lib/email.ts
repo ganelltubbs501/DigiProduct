@@ -9,7 +9,7 @@ import { productFiles } from "./storage";
  * recorded in the outbox as "skipped" so the seller can see what would have gone out.
  */
 
-export type EmailKind = "delivery" | "recovery" | "test";
+export type EmailKind = "delivery" | "recovery" | "test" | "checkin" | "review_request";
 export type EmailRow = {
   id: string;
   user_id: string;
@@ -51,6 +51,8 @@ type SendInput = {
   text: string;
   html: string;
   replyTo?: string | null;
+  /** One-click unsubscribe URL (RFC 8058) for follow-ups. */
+  unsubscribeUrl?: string;
 };
 
 export async function sendEmail(input: SendInput): Promise<EmailRow> {
@@ -94,6 +96,7 @@ export async function sendEmail(input: SendInput): Promise<EmailRow> {
           text: input.text,
           html: input.html,
           ...(input.replyTo || process.env.EMAIL_REPLY_TO ? { reply_to: process.env.EMAIL_REPLY_TO || input.replyTo } : {}),
+          ...(input.unsubscribeUrl ? { headers: { "List-Unsubscribe": `<${input.unsubscribeUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } } : {}),
         }),
         signal: AbortSignal.timeout(15_000),
       });

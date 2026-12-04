@@ -2,7 +2,9 @@ import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { all } from "@/lib/db";
 import { renderMarkdown } from "@/lib/markdown";
-import { deleteAsset } from "@/app/actions/studio";
+import { deleteAsset, fillTestimonials } from "@/app/actions/studio";
+import { featuredReviews } from "@/lib/reviews";
+import { TESTIMONIAL_SLOT } from "@/lib/testimonials";
 import { Studio } from "@/app/components/Studio";
 import { AssetBody } from "@/app/components/AssetCard";
 import { ProductPicker } from "@/app/components/ProductPicker";
@@ -28,6 +30,9 @@ export default async function StudioPage({ searchParams }: { searchParams: Promi
     selected.id, user.id,
   );
 
+  const quotable = (await featuredReviews(selected.id)).filter((r) => r.body.trim()).length;
+  const slotCount = (s: string) => (s.match(TESTIMONIAL_SLOT) ?? []).length;
+
   return (
     <>
       <div className="page-head">
@@ -45,7 +50,16 @@ export default async function StudioPage({ searchParams }: { searchParams: Promi
               <span className="small muted">{new Date(a.created_at).toLocaleString()}</span>
             </summary>
             <AssetBody id={a.id} content={a.content} html={renderMarkdown(a.content)} />
-            <form action={deleteAsset} className="mt"><input type="hidden" name="id" value={a.id} /><button className="btn small danger">Delete</button></form>
+            <div className="row mt">
+              {slotCount(a.content) > 0 && (
+                quotable > 0 ? (
+                  <form action={fillTestimonials}><input type="hidden" name="id" value={a.id} /><button className="btn small primary">Fill {Math.min(quotable, slotCount(a.content))} testimonial slot{Math.min(quotable, slotCount(a.content)) === 1 ? "" : "s"} with featured reviews</button></form>
+                ) : (
+                  <span className="small muted">{slotCount(a.content)} testimonial slot{slotCount(a.content) === 1 ? "" : "s"} waiting for real reviews. <Link href="/buyer-reviews">Feature a buyer review</Link> to fill them.</span>
+                )
+              )}
+              <form action={deleteAsset}><input type="hidden" name="id" value={a.id} /><button className="btn small danger">Delete</button></form>
+            </div>
           </details>
         ))}
       </div>

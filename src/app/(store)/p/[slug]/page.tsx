@@ -6,6 +6,8 @@ import { cleanRef, paymentsLive } from "@/lib/payments";
 import { renderMarkdown } from "@/lib/markdown";
 import { productFiles } from "@/lib/storage";
 import { formatBytes } from "@/lib/files";
+import { publishedReviews, reviewerName, reviewStats, stars } from "@/lib/reviews";
+import { publishDueReviews } from "@/lib/followups";
 import { buy, recoverLink } from "@/app/actions/store";
 import { Cover } from "@/app/components/Cover";
 
@@ -31,6 +33,8 @@ export default async function StorePage({ params, searchParams }: Props) {
   if (!product) notFound();
   const sections = await productSections(product.id);
   const files = await productFiles(product.id);
+  await publishDueReviews(product.id); // cheap; keeps auto-publishing current between cron runs
+  const [reviews, stats] = await Promise.all([publishedReviews(product.id), reviewStats(product.id)]);
 
   return (
     <div className="grid" style={{ gridTemplateColumns: "minmax(0, 300px) minmax(0, 1fr)", gap: 36 }}>
@@ -41,6 +45,11 @@ export default async function StorePage({ params, searchParams }: Props) {
         <h1 style={{ fontSize: "2rem" }}>{product.title}</h1>
         {product.partner_name && <p className="muted">With {product.partner_name}</p>}
         <p style={{ fontSize: "1.1rem" }}>{product.tagline}</p>
+        {stats.count > 0 && (
+          <a href="#reviews" className="small" style={{ textDecoration: "none" }}>
+            <span style={{ color: "#c98a00" }} aria-hidden>{stars(stats.average)}</span> {stats.average.toFixed(1)} from {stats.count} verified {stats.count === 1 ? "buyer" : "buyers"}
+          </a>
+        )}
 
         <div className="card mt">
           <div className="spread">
@@ -96,6 +105,18 @@ export default async function StorePage({ params, searchParams }: Props) {
           </div>
         )}
       </div>
+      {reviews.length > 0 && (
+        <section id="reviews" className="card mt-lg" style={{ gridColumn: "1 / -1" }}>
+          <h2>Reviews from buyers</h2>
+          <p className="small muted" style={{ marginTop: -6 }}>Every review comes from a confirmed purchase. Reviews aren&apos;t edited by the seller.</p>
+          {reviews.map((r) => (
+            <div key={r.id} style={{ borderTop: "1px solid var(--border)", padding: "12px 0" }}>
+              <div className="spread small"><span style={{ color: "#c98a00" }} aria-label={`${r.rating} out of 5`}>{stars(r.rating)}</span><span className="muted">{reviewerName(r)} · Verified buyer</span></div>
+              {r.body && <p style={{ margin: "6px 0 0", whiteSpace: "pre-wrap" }}>{r.body}</p>}
+            </div>
+          ))}
+        </section>
+      )}
       <style>{`@media (max-width: 720px) { .grid[style] { grid-template-columns: 1fr !important; gap: 20px !important; } .grid[style] > div:first-child { max-width: 180px; } }`}</style>
     </div>
   );

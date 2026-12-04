@@ -99,4 +99,39 @@ CREATE INDEX IF NOT EXISTS emails_to ON emails (lower(to_email), created_at);
 CREATE INDEX IF NOT EXISTS emails_user ON emails (user_id, created_at);
 `,
   },
+  {
+    id: 3,
+    name: "leaderboard_privacy_and_reviews",
+    sql: `
+-- Leaderboard: opt-in, public display name, and a revenue display choice (hidden by default).
+ALTER TABLE users ALTER COLUMN leaderboard_opt_in SET DEFAULT 0;
+UPDATE users SET leaderboard_opt_in = 0; -- nobody actively chose the old default
+ALTER TABLE users ADD COLUMN IF NOT EXISTS public_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS leaderboard_revenue TEXT NOT NULL DEFAULT 'hidden';
+
+-- Follow-up emails after purchase (seller settings) and buyers' opt-out.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS followups_enabled INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS checkin_days INTEGER NOT NULL DEFAULT 7;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS review_days INTEGER NOT NULL DEFAULT 14;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS followups_optout INTEGER NOT NULL DEFAULT 0;
+
+-- Buyer reviews (one per order). "reviews" is already the Launch Review table.
+CREATE TABLE IF NOT EXISTS buyer_reviews (
+  id TEXT PRIMARY KEY,
+  order_id TEXT NOT NULL UNIQUE REFERENCES orders(id) ON DELETE CASCADE,
+  product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+  body TEXT NOT NULL DEFAULT '',
+  display_name TEXT NOT NULL DEFAULT '',
+  public_consent INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'pending',
+  hidden_reason TEXT,
+  featured INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  published_at TEXT
+);
+CREATE INDEX IF NOT EXISTS buyer_reviews_product ON buyer_reviews (product_id, status);
+`,
+  },
 ];

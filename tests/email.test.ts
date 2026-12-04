@@ -59,3 +59,36 @@ test("migrations have unique, increasing ids and names", () => {
   assert.equal(new Set(ids).size, ids.length);
   assert.equal(new Set(MIGRATIONS.map((m) => m.name)).size, MIGRATIONS.length);
 });
+
+import { fillTestimonialSlots, reviewsForPrompt } from "../src/lib/testimonials.ts";
+import { buildFollowupEmail, secondEmailFromAsset } from "../src/lib/email-content.ts";
+
+test("testimonial slots are filled in order with real quotes; extra slots stay", () => {
+  const copy = "Intro\n\n[TESTIMONIAL 1]\n\nMore\n\n[PLACEHOLDER: customer review]\n\n[Testimonial 3]";
+  const r = fillTestimonialSlots(copy, [
+    { rating: 5, body: "Saved me hours.", name: "Sam K." },
+    { rating: 4, body: "", name: "Rating only" },
+    { rating: 4, body: "Clear and practical.\nWorth it.", name: "Verified buyer" },
+  ]);
+  assert.equal(r.slots, 3);
+  assert.equal(r.filled, 2);
+  assert.match(r.content, /> "Saved me hours\."\n> — Sam K\., verified buyer \(★★★★★\)/);
+  assert.match(r.content, /"Clear and practical\. Worth it\."/);
+  assert.match(r.content, /\[Testimonial 3\]$/);
+  assert.equal(reviewsForPrompt([{ rating: 3, body: " ", name: "x" }]), "");
+});
+
+test("check-in uses the Welcome asset's second email; review request has an opt-out", () => {
+  const welcome = "Subject: Welcome!\n\nHi [FIRST NAME], start here: [ACCESS LINK]\n\n## Day 3 check-in\n\nSubject: Quick check-in on [PRODUCT NAME]\n\nHi [FIRST NAME], how far did you get? Your link: [ACCESS LINK]. Reply if stuck.\n\n[YOUR NAME]";
+  assert.equal(secondEmailFromAsset(welcome)?.subject, "Quick check-in on [PRODUCT NAME]");
+  const base = { productTitle: "Kit", sellerName: "Ganell", accessUrl: "https://s/download/t", reviewUrl: "https://s/download/t#review", stopUrl: "https://s/download/t?stop=1", storeUrl: "https://s/p/kit" };
+  const c = buildFollowupEmail({ ...base, kind: "checkin", asset: welcome });
+  assert.equal(c.usedAgentCopy, true);
+  assert.equal(c.subject, "Quick check-in on Kit");
+  assert.match(c.text, /Your link: https:\/\/s\/download\/t\./);
+  assert.match(c.text, /Stop follow-up emails about this purchase: https:\/\/s\/download\/t\?stop=1/);
+  const r = buildFollowupEmail({ ...base, kind: "review_request" });
+  assert.equal(r.usedAgentCopy, false);
+  assert.match(r.text, /Rate it: https:\/\/s\/download\/t#review/);
+  assert.match(r.html, /download\/t\?stop=1/);
+});

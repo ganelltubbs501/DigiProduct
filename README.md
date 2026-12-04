@@ -18,7 +18,8 @@ It covers the whole build-and-launch loop: **find a topic people already pay for
 | **Partner CRM** | `/partners` | Kanban pipeline for creator partnerships on revenue splits: activity log, linked products, and automatic owed/your-share accounting. |
 | **Sales** | `/sales` | All orders with the partner split recorded at the time of each sale, and each buyer email's status with a Resend button. |
 | **Launch Review** | `/review` | A scored diagnosis (market, offer, product completeness, sales page, distribution effort, assets) from real product data, with a 14-day action plan. Flags products live 60+ days with no sales. |
-| **90-Day Challenge** | `/leaderboard` | Revenue leaderboard over each member's first 90 days. Opt-in and can be hidden. |
+| **Buyer Reviews** | `/buyer-reviews` | Verified buyers rate and review from their access page. Reviews with the buyer's consent go public when you publish them, or automatically after 7 days. You can hide one only for a listed reason (abusive, personal information, unrelated, fake, spam), never for being negative, in line with the FTC rule on consumer reviews. Featured reviews are quoted word for word in Launch Studio copy and can fill `[TESTIMONIAL]` slots in saved assets. |
+| **90-Day Challenge** | `/leaderboard` | Leaderboard over each member's first 90 days, ranked by launch progress (the 7 checklist steps). Hidden unless you opt in; you choose a public name and whether revenue shows as private, a range or exact. |
 | **Coach** | `/coach` | Streaming AI coach that sees your products, progress and sales. |
 
 ## Design choices
@@ -68,6 +69,7 @@ Sign up at `/signup`. The first account works like any other: there's no admin r
 | `RESEND_API_KEY` | For buyer emails | Resend API key. Without it (or `EMAIL_FROM`), emails are recorded as "not sent" and buyers rely on the on-screen link. |
 | `EMAIL_FROM` | For buyer emails | Sender, on a domain verified in Resend, e.g. `Your Store <orders@yourdomain.com>`. |
 | `EMAIL_REPLY_TO` | No | Where buyer replies go (default: the seller's account email). |
+| `CRON_SECRET` | On Vercel, for follow-ups | Any long random string. Vercel Cron sends it to `/api/cron/followups`, which sends due check-ins and review requests once a day. |
 | `APP_URL` | No | Public base URL for Stripe redirects and email links. On Vercel it defaults to the production domain. |
 
 ## Deploying to Vercel
@@ -80,6 +82,8 @@ Sign up at `/signup`. The first account works like any other: there's no admin r
 6. **Stripe webhook (optional):** in Stripe, add an endpoint at `https://<your-domain>/api/stripe/webhook` for `checkout.session.completed`, then put its signing secret in `STRIPE_WEBHOOK_SECRET`.
 
 **Buyer emails (optional but recommended):** create a free [Resend](https://resend.com) account, verify a domain you own, create an API key, and set `RESEND_API_KEY` and `EMAIL_FROM` in Vercel. Buyers then get their access link by email after paying, and can request it again from the store page ("Already bought this?"). Settings has a test-send button and a log of recent emails.
+
+**Follow-up emails:** after each purchase the buyer gets a check-in (day 7 by default) and a review request (day 14), each with a one-click unsubscribe. Sellers can change the timing or turn them off in Settings. They're sent once a day by Vercel Cron (`vercel.json`); set `CRON_SECRET` in Vercel so only the cron can call the endpoint. Settings also has **Send due follow-ups now**.
 
 **Claude API key:** use a key created inside a workspace in the Claude Console. A key not scoped to a workspace fails every AI call with a 400 error: "This API key is not scoped to a workspace, so this request must include the anthropic-workspace-id header."
 
