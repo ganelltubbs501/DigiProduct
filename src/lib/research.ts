@@ -70,7 +70,7 @@ export async function estimateSignals(topic: string, context: string): Promise<S
   if (webResearchEnabled()) {
     try {
       research = await researchWeb({
-        system: `You research market demand for a digital product topic. Search the web for concrete evidence on each of these signals:\n${rubric}\nLook for: existing paid products (marketplaces like Etsy, Gumroad, Udemy, Amazon Kindle) with prices and review counts; communities and their sizes; recurring questions and complaints; how crowded the market is. Report what you found as concise notes with numbers and the page each fact came from. Say clearly where evidence is thin.`,
+        system: `You research market demand for a digital product topic. Search the web for concrete evidence on each of these signals:\n${rubric}\nLook for: existing paid products (marketplaces like Etsy, Gumroad, Udemy, Amazon Kindle) with prices and review counts; communities and their sizes; recurring questions and complaints; how crowded the market is. Report what you found as concise notes with numbers and the page each fact came from. Prices and counts must be copied exactly as the page shows them, each followed by its URL; never round, convert or recall a price from memory. Search snippets and cached pages can be out of date, so when a product's page and a snippet disagree, use the product page and note the conflict. Say clearly where evidence is thin.`,
         prompt: `Topic: ${topic}\nSeller context: ${context || "(not given)"}`,
       });
     } catch (err) {
@@ -83,7 +83,7 @@ export async function estimateSignals(topic: string, context: string): Promise<S
     effort: "high",
     system: `You estimate demand signals for a digital product topic on a 0-10 scale using this rubric:\n${rubric}\nFor competition, 10 means extremely crowded. ${
       research
-        ? "Base every estimate on the research notes provided and mention the specific evidence (numbers, products, communities) in each reasoning. Where the notes have no evidence for a signal, say so and stay conservative."
+        ? "Base every estimate on the research notes provided and mention the specific evidence (numbers, products, communities) in each reasoning. Quote prices, review counts and member counts exactly as they appear in the notes; never change, round or add a number the notes don't contain. Where the notes have no evidence for a signal, say so and stay conservative."
         : "You have no live data, so be conservative and say what you are unsure of in the reasoning."
     } These are first-pass estimates the user will verify. Return one estimate for each of the five keys.`,
     prompt: `Topic: ${topic}\nAbout me / my partner: ${context || "(not given)"}${research ? `\n\nResearch notes from a web search just now:\n${research.notes}` : ""}`,

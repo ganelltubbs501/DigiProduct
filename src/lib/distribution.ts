@@ -26,7 +26,7 @@ export async function findAudiences(p: { title: string; audience: string; proble
   if (webResearchEnabled()) {
     try {
       research = await researchWeb({
-        system: `You find where buyers for a digital product already gather online. Search the web for specific, currently active communities: subreddits, forums, Facebook groups, Discord servers, newsletters, YouTube channels, podcasts, hashtags and marketplaces. For each, note its exact name, URL, approximate size (members/subscribers) as shown on the page, how active it looks, and whether it allows self-promotion. Also note creators in the niche with an audience but no product of their own.`,
+        system: `You find where buyers for a digital product already gather online. Search the web for specific, currently active communities: subreddits, forums, Facebook groups, Discord servers, newsletters, YouTube channels, podcasts, hashtags and marketplaces. For each, note its exact name, URL, approximate size (members/subscribers) copied exactly as shown on the page, how active it looks, and whether it allows self-promotion. Also note creators in the niche with an audience but no product of their own.`,
         prompt: brief,
         maxSearches: 8,
       });

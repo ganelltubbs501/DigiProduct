@@ -13,7 +13,7 @@ export function Finder({ productId }: { productId: string }) {
         </div>
         <form action={action}>
           <input type="hidden" name="product_id" value={productId} />
-          <button className="btn primary" disabled={pending}>{pending ? "Searching…" : "Find audiences"}</button>
+          <button className="btn primary" disabled={pending}>{pending ? "Searching… (usually 1–3 minutes)" : "Find audiences"}</button>
         </form>
       </div>
       {state?.error && <div className="notice error mt">{state.error}</div>}

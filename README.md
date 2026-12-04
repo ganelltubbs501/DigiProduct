@@ -115,7 +115,7 @@ tests/               Unit tests
 
 ## Notes and limits
 
-- Web research adds cost and time (a few searches per topic score or audience search). Turn it off with `DP_WEB_RESEARCH=off`.
+- Web research adds cost and time: a topic score or audience search usually takes 1–3 minutes. Prices in the results are copied from search results, which can lag behind the live page, so check a source before quoting a number. Turn it off with `DP_WEB_RESEARCH=off`.
 - Audience Finder sources are shown with each search result but aren't stored; the channels it finds are.
 - Uploaded files (PDFs, images) aren't supported yet. Products are delivered as rendered pages and Markdown.
 - Refunds are handled in Stripe; the order status here isn't updated on refund.

@@ -15,7 +15,7 @@ export function NewTopicForm({ initialTopic }: { initialTopic: string }) {
         <div className="field"><label>Topic</label><input type="text" name="topic" defaultValue={initialTopic} placeholder="e.g. Meal-prep system for night-shift nurses" required /></div>
         <div className="field"><label>About you or your partner <span className="hint">(optional)</span></label><input type="text" name="context" placeholder="e.g. I'm a nurse; partner has 40k IG followers" /></div>
       </div>
-      <button className="btn primary" disabled={pending}>{pending ? "Estimating…" : "Score topic"}</button>
+      <button className="btn primary" disabled={pending}>{pending ? "Researching… (usually 1–3 minutes)" : "Score topic"}</button>
       {state?.error && <div className="notice error mt">{state.error}</div>}
     </form>
   );
@@ -69,6 +69,7 @@ export function TopicCard({ topic }: { topic: TopicRow }) {
             <span className="badge warn">Estimated from model knowledge, not live data</span>
           )}
           {topic.estimate.research_note && <span className="muted"> {topic.estimate.research_note}</span>}
+          {topic.estimate.researched && <span className="muted"> Prices and counts change: open the source before you quote a number.</span>}
           {topic.estimate.sources && topic.estimate.sources.length > 0 && (
             <details style={{ marginTop: 6 }}>
               <summary>Sources</summary>
