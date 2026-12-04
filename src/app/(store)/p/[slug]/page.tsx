@@ -4,6 +4,8 @@ import { get } from "@/lib/db";
 import { money, productSections, type Product } from "@/lib/products";
 import { paymentsLive } from "@/lib/payments";
 import { renderMarkdown } from "@/lib/markdown";
+import { productFiles } from "@/lib/storage";
+import { formatBytes } from "@/lib/files";
 import { buy } from "@/app/actions/store";
 import { Cover } from "@/app/components/Cover";
 
@@ -28,6 +30,7 @@ export default async function StorePage({ params, searchParams }: Props) {
   const product = await load(slug);
   if (!product) notFound();
   const sections = await productSections(product.id);
+  const files = await productFiles(product.id);
 
   return (
     <div className="grid" style={{ gridTemplateColumns: "minmax(0, 300px) minmax(0, 1fr)", gap: 36 }}>
@@ -56,17 +59,25 @@ export default async function StorePage({ params, searchParams }: Props) {
 
         {product.description && <div className="prose mt-lg" dangerouslySetInnerHTML={{ __html: renderMarkdown(product.description) }} />}
 
-        {sections.length > 0 && (
+        {(sections.length > 0 || files.length > 0) && (
           <div className="card mt-lg">
             <h2>What&apos;s inside</h2>
-            <ol style={{ paddingLeft: "1.3em", margin: 0 }}>
+            {sections.length > 0 && <ol style={{ paddingLeft: "1.3em", margin: 0 }}>
               {sections.map((s) => (
                 <li key={s.id} style={{ marginBottom: 6 }}>
                   <strong>{s.title}</strong>
                   {s.brief && <div className="small muted">{s.brief}</div>}
                 </li>
               ))}
-            </ol>
+            </ol>}
+            {files.length > 0 && (
+              <>
+                <h3 className={sections.length > 0 ? "mt" : ""} style={{ fontSize: "1rem", marginBottom: 6 }}>Files included</h3>
+                <ul style={{ paddingLeft: "1.3em", margin: 0 }}>
+                  {files.map((f) => <li key={f.id}>{f.name} <span className="small muted">({formatBytes(f.size)})</span></li>)}
+                </ul>
+              </>
+            )}
           </div>
         )}
       </div>

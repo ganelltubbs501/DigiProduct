@@ -100,6 +100,20 @@ CREATE TABLE IF NOT EXISTS assets (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS product_files (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  size BIGINT NOT NULL DEFAULT 0,
+  content_type TEXT NOT NULL,
+  storage TEXT NOT NULL,
+  storage_key TEXT NOT NULL,
+  position INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS product_files_product ON product_files (product_id, position);
+
 CREATE TABLE IF NOT EXISTS finder_runs (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

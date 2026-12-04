@@ -21,6 +21,7 @@ export type ReviewInput = {
   description: string;
   sectionTitles: string[];
   wordCount: number;
+  files: string[];
   daysLive: number;
   orders: number;
   channels: { name: string; status: string }[];
@@ -31,14 +32,14 @@ export async function reviewLaunch(input: ReviewInput): Promise<LaunchReview> {
   return generateObject({
     schema: ReviewSchema,
     effort: "high",
-    system: `You are a launch reviewer. A seller's digital product is not selling (or not selling enough). Diagnose why using the facts given, scoring these areas 1-10: Market & demand, Offer & price, Product completeness, Sales page, Distribution effort, Launch assets. Be direct. Then give a 14-day action plan, most impactful first. Base everything on the data; if distribution effort is near zero, say that's the likely cause before blaming the product.`,
+    system: `You are a launch reviewer. A seller's digital product is not selling (or not selling enough). Diagnose why using the facts given, scoring these areas 1-10: Market & demand, Offer & price, Product completeness, Sales page, Distribution effort, Launch assets. Be direct. Then give a 14-day action plan, most impactful first. Products can be written sections, uploaded files (templates, PDFs, audio, video), or both: judge completeness on whichever the product uses. Base everything on the data; if distribution effort is near zero, say that's the likely cause before blaming the product.`,
     prompt: JSON.stringify(input, null, 2),
     demo: () => ({
       overall: `Demo review. With ${input.orders} orders after ${input.daysLive} days and ${input.channels.length} distribution channels tracked, the biggest gap is getting the product in front of buyers.`,
       scores: [
         { area: "Market & demand", score: 6, finding: "Plausible demand; verify with 10 buyer conversations." },
         { area: "Offer & price", score: 6, finding: `$${input.price} is reasonable; add one bonus that removes a key obstacle.` },
-        { area: "Product completeness", score: input.wordCount > 3000 ? 7 : 4, finding: `${input.wordCount} words drafted across ${input.sectionTitles.length} sections.` },
+        { area: "Product completeness", score: input.wordCount > 3000 || input.files.length > 0 ? 7 : 4, finding: `${input.wordCount} words drafted across ${input.sectionTitles.length} sections, ${input.files.length} file(s) attached.` },
         { area: "Sales page", score: input.description.length > 300 ? 6 : 3, finding: "Lead with the outcome and who it's for." },
         { area: "Distribution effort", score: Math.min(10, input.channels.length * 2), finding: `${input.channels.length} channels tracked.` },
         { area: "Launch assets", score: Math.min(10, input.assets.length * 2), finding: `${input.assets.length} launch assets created.` },

@@ -16,6 +16,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.6.0",
     "@electric-sql/pglite": "^0.5.15",
+    "@vercel/blob": "^2.9.0",
     "marked": "^15.0.12",
     "next": "^15.5.29",
     "pdfkit": "^0.20.2",

@@ -3,7 +3,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { AIError } from "@/lib/ai";
-import { get, id, now, run } from "@/lib/db";
+import { all, get, id, now, run } from "@/lib/db";
+import { deleteStoredFiles } from "@/lib/storage";
 import { ownedProduct, uniqueSlug } from "@/lib/products";
 import { outlineProduct, PRODUCT_KINDS } from "@/lib/research";
 
@@ -87,7 +88,10 @@ export async function setPublished(form: FormData) {
 
 export async function deleteProduct(form: FormData) {
   const user = await requireUser();
-  await run("DELETE FROM products WHERE id = ? AND user_id = ?", String(form.get("id")), user.id);
+  const productId = String(form.get("id"));
+  const files = await all<{ storage: "blob" | "local"; storage_key: string }>("SELECT storage, storage_key FROM product_files WHERE product_id = ? AND user_id = ?", productId, user.id);
+  await run("DELETE FROM products WHERE id = ? AND user_id = ?", productId, user.id);
+  await deleteStoredFiles(files);
   redirect("/products");
 }
 

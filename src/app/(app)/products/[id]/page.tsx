@@ -9,6 +9,8 @@ import { SectionEditor } from "@/app/components/SectionEditor";
 import { OutlineButton } from "@/app/components/OutlineButton";
 import { Cover } from "@/app/components/Cover";
 import { ConfirmButton } from "@/app/components/ConfirmButton";
+import { FileManager } from "@/app/components/FileManager";
+import { blobAccess, maxUploadBytes, productFiles, storageMode } from "@/lib/storage";
 
 export default async function ProductPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -23,6 +25,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
   const sales = (await get<{ n: number; total: number }>("SELECT COUNT(*) AS n, COALESCE(SUM(amount_cents),0) AS total FROM orders WHERE product_id = ? AND status = 'paid'", p.id))!;
   const assets = (await get<{ n: number }>("SELECT COUNT(*) AS n FROM assets WHERE product_id = ?", p.id))!.n;
   const partner = partners.find((x) => x.id === p.partner_id);
+  const files = (await productFiles(p.id)).map((f) => ({ id: f.id, name: f.name, size: f.size }));
 
   return (
     <>
@@ -79,6 +82,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
             <input type="text" name="title" placeholder="New section title" style={{ flex: 1, minWidth: 180 }} />
             <button className="btn">Add section</button>
           </form>
+          <FileManager productId={p.id} files={files} mode={storageMode()} access={blobAccess()} maxBytes={maxUploadBytes()} />
           {words > 0 && words < 1500 && <div className="notice">Reviewers of AI-built products agree the raw drafts read as generic. Add your own examples and edit every section before you publish.</div>}
         </div>
 

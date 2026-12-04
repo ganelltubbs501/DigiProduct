@@ -2,6 +2,7 @@ node_modules
 .next
 data/*.db*
 data/pglite
+data/uploads
 .env
 .env.local
 next-env.d.ts

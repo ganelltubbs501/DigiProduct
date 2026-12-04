@@ -30,7 +30,7 @@ Curriculum stages: ${CURRICULUM.map((s) => `${s.title} (${s.lessons.map((l) => l
 What you know about this user (live data):
 - Name: ${user.name}. Skills: ${user.skills || "not given"}
 - Products: ${products.length ? products.map((p) => `"${p.title}" (${p.status}, ${money(p.price_cents)}, for ${p.audience || "unspecified buyer"})`).join("; ") : "none yet"}
-- Words drafted: ${j.words}. Launch assets: ${j.assets}. Distribution channels: ${j.channels} (${j.channelsActive} active). Partners: ${j.partners} (${j.partnersSigned} signed).
+- Words drafted: ${j.words}. Files uploaded: ${j.files}. Launch assets: ${j.assets}. Distribution channels: ${j.channels} (${j.channelsActive} active). Partners: ${j.partners} (${j.partnersSigned} signed).
 - Sales: ${j.orders}, revenue ${money(j.revenueCents)}. Academy: ${j.lessonsDone}/${j.lessonsTotal} lessons.
 - Suggested next step: ${next ? next.label : "keep iterating and build the next product"}.`;
 

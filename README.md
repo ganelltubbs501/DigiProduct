@@ -11,9 +11,9 @@ It covers the whole build-and-launch loop: **find a topic people already pay for
 | **Dashboard** | `/dashboard` | Revenue, sales, launch checklist, next step, pipeline and Academy progress in one place. |
 | **Academy** | `/academy` | A four-stage curriculum (Research → Build → Launch → Grow). Each lesson ends with a button into the matching tool, and progress is tracked. |
 | **Demand Lab** | `/research` | Idea generation from your skills or from a creator brief, plus **transparent topic scoring** on five signals with published weights. Claude first searches the web for evidence (paid products, prices, reviews, communities, complaints), then estimates each signal from it, with sources listed. Every signal is a slider you can change. |
-| **Products** | `/products` | AI outline, then AI drafting section by section (streamed, with your own notes and examples fed in), editable Markdown, reordering, word counts, pricing, a store listing, and a **Preview PDF** of exactly what buyers get. |
+| **Products** | `/products` | AI outline, then AI drafting section by section (streamed, with your own notes and examples fed in), editable Markdown, reordering, word counts, pricing, a store listing, a **Preview PDF** of exactly what buyers get, and **file uploads** (templates, worksheets, existing PDFs, audio, video; up to 500 MB each) for anything you didn't write in the app. |
 | **Launch Studio** | `/studio` | 22 specialised copy agents (positioning, headlines, objections, offer, sales page, listing, FAQ, guarantee, launch sequence, welcome email, newsletter, Meta ads, search ads, video scripts, threads, content calendar, community posts, creator pitch, follow-ups, affiliate kit, support replies, review requests). Output is saved per product and editable. |
-| **Storefront** | `/p/[slug]` | Public product page with Stripe Checkout and automatic delivery to a private buyer page (`/download/[token]`) with a formatted **PDF download** (cover, linked contents, bookmarks, page numbers) and a Markdown copy. Runs in test mode without Stripe. |
+| **Storefront** | `/p/[slug]` | Public product page with Stripe Checkout and automatic delivery to a private buyer page (`/download/[token]`) with a formatted **PDF download** (cover, linked contents, bookmarks, page numbers), a Markdown copy, and any uploaded files. Runs in test mode without Stripe. |
 | **Audience Finder** | `/distribution` | Searches the web for communities, creator types and search queries where buyers gather (with sources), then tracks each channel (idea → researching → active → converting → dropped). The latest search for each product, sources included, stays on the page. |
 | **Partner CRM** | `/partners` | Kanban pipeline for creator partnerships on revenue splits: activity log, linked products, and automatic owed/your-share accounting. |
 | **Sales** | `/sales` | All orders with partner splits. |
@@ -60,6 +60,9 @@ Sign up at `/signup`. The first account works like any other: there's no admin r
 | `DATABASE_URL` | On Vercel | Postgres connection string. Leave empty locally to use the embedded database in `./data/pglite`. |
 | `DATABASE_POOL_MAX` | No | Max connections per server instance (default 5). |
 | `PGLITE_PATH` | No | Location of the embedded local database (default `./data/pglite`). |
+| `BLOB_READ_WRITE_TOKEN` | For uploads on Vercel | Set automatically when you connect a Vercel Blob store. Locally, uploads go to `./data/uploads` instead. |
+| `DP_BLOB_ACCESS` | No | `private` (default) or `public`; must match how the Blob store was created. Use private. |
+| `UPLOAD_DIR` | No | Location of local uploads (default `./data/uploads`). |
 | `STRIPE_SECRET_KEY` | No | Enables real payments. Without it the store runs in **test mode** and orders are marked paid immediately. |
 | `STRIPE_WEBHOOK_SECRET` | No | Verifies `POST /api/stripe/webhook` (`checkout.session.completed`). Orders are also confirmed when the buyer returns from Checkout. |
 | `APP_URL` | With Stripe | Public base URL for Stripe redirects. |
@@ -70,7 +73,8 @@ Sign up at `/signup`. The first account works like any other: there's no admin r
 2. **Import the repo** in Vercel. The framework is detected as Next.js, so there's nothing to configure.
 3. **Set environment variables:** `DATABASE_URL` (required), `ANTHROPIC_API_KEY`, and optionally `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, and `APP_URL` (your production URL).
 4. **Deploy.** Tables are created automatically on the first request.
-5. **Stripe webhook (optional):** in Stripe, add an endpoint at `https://<your-domain>/api/stripe/webhook` for `checkout.session.completed`, then put its signing secret in `STRIPE_WEBHOOK_SECRET`.
+5. **File uploads (optional):** in the project's **Storage** tab, create a **Blob** store with **Private** access and connect it to the project (this adds `BLOB_READ_WRITE_TOKEN`), then redeploy. Files upload straight from the browser to Blob, so Vercel's 4.5 MB request limit doesn't apply, and buyers download through short-lived signed links.
+6. **Stripe webhook (optional):** in Stripe, add an endpoint at `https://<your-domain>/api/stripe/webhook` for `checkout.session.completed`, then put its signing secret in `STRIPE_WEBHOOK_SECRET`.
 
 **Timeouts.** AI drafting, research and the coach can take minutes. The AI routes and app pages request `maxDuration = 300` seconds. Vercel's Hobby plan allows that with Fluid Compute (the default for new projects); if a long draft is cut off, check your project's function duration limit.
 
@@ -105,6 +109,8 @@ src/
     markdown.ts      Markdown rendering with raw HTML disabled
     pdf.ts           Markdown → PDF (cover, contents, bookmarks, page numbers; unit-tested)
     delivery.ts      PDF and Markdown download responses
+    files.ts         Upload rules: allowed types, safe names, storage paths (unit-tested)
+    storage.ts       File storage: Vercel Blob (private, signed downloads) or local disk
   app/
     (public)/        Landing, login, signup
     (store)/         Public store page and buyer download page
@@ -119,6 +125,7 @@ tests/               Unit tests
 
 - Web research adds cost and time: a topic score or audience search usually takes 1–3 minutes. Prices in the results are copied from search results, which can lag behind the live page, so check a source before quoting a number. Turn it off with `DP_WEB_RESEARCH=off`.
 - PDFs use the standard PDF fonts, which cover Western European languages. Emoji and characters outside that set are converted or left out (for example → becomes ->).
-- Uploading your own files (existing PDFs, images, templates) isn't supported yet. Products are written in the app and delivered as a web page, a PDF and Markdown.
+- Uploads allow common document, spreadsheet, slide, image, design, audio, video, font and archive formats. HTML, SVG and executables are blocked. A product can have up to 25 files.
+- Deleting a file or product removes the stored file too. Back up important originals elsewhere.
 - Refunds are handled in Stripe; the order status here isn't updated on refund.
 - Back up your Postgres database like any other. Locally, the embedded database is the `data/pglite` folder.

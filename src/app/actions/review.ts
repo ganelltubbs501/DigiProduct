@@ -26,6 +26,7 @@ export async function runReview(_: ReviewState, form: FormData): Promise<ReviewS
       description: p.description,
       sectionTitles: sections.map((s) => s.title),
       wordCount: sections.reduce((n, s) => n + wordCount(s.content), 0),
+      files: (await all<{ name: string }>("SELECT name FROM product_files WHERE product_id = ? ORDER BY position", p.id)).map((f) => f.name),
       daysLive: daysSince(p.published_at),
       orders: (await get<{ n: number }>("SELECT COUNT(*) AS n FROM orders WHERE product_id = ? AND status = 'paid'", p.id))!.n,
       channels: await all<{ name: string; status: string }>("SELECT name, status FROM channels WHERE product_id = ?", p.id),
