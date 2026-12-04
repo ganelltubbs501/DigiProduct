@@ -2,8 +2,23 @@
 
 export type Quote = { rating: number; body: string; name: string };
 
-/** Placeholders an agent leaves for social proof, e.g. [TESTIMONIAL 1], [PLACEHOLDER: customer review]. */
-export const TESTIMONIAL_SLOT = /\[[^\]\n]{0,80}?(TESTIMONIAL|REVIEW|QUOTE|SOCIAL PROOF)[^\]\n]{0,80}\]/gi;
+/**
+ * The one slot string every Launch Studio agent writes where a testimonial belongs. The agent
+ * prompt (testimonialRule) and the fill button both use this constant, so they can't drift apart.
+ */
+export const TESTIMONIAL_SLOT_TEXT = "[TESTIMONIAL]";
+
+/** Rule added to every Launch Studio agent's system prompt. */
+export function testimonialRule(): string {
+  return `Where a testimonial belongs and no real review is given to you, write exactly ${TESTIMONIAL_SLOT_TEXT} on its own line: no numbers, labels or instructions inside the brackets. If the seller needs guidance on what proof to collect, put it in a short italic note after the section, outside any brackets.`;
+}
+
+/**
+ * What the fill button replaces: the canonical slot, plus the free-form variants older assets
+ * contain, e.g. [TESTIMONIAL 1] or [PLACEHOLDER: Real testimonial from a verified reader. Include
+ * name, role, and company only with the reader's permission.]
+ */
+export const TESTIMONIAL_SLOT = /\[(?:TESTIMONIAL|[^\]\n]{0,400}?(?:TESTIMONIAL|SOCIAL PROOF|(?:CUSTOMER|BUYER|READER|STUDENT|CLIENT) (?:REVIEW|QUOTE))[^\]\n]{0,400})\]/gi;
 
 export function formatQuote(q: Quote): string {
   return `> "${q.body.trim().replace(/\s*\n+\s*/g, " ")}"\n> — ${q.name}, verified buyer (${"★".repeat(Math.max(1, Math.min(5, q.rating)))})`;
@@ -31,7 +46,7 @@ export function reviewsForPrompt(quotes: Quote[]): string {
   if (!usable.length) return "";
   return [
     "Real buyer reviews the seller has featured (verified purchases; each buyer agreed to be quoted).",
-    "Where testimonials belong, quote these exactly as written with the name shown. Don't change their words, merge them, or invent more. Use [TESTIMONIAL] placeholders only for slots beyond these.",
+    `Where testimonials belong, quote these exactly as written with the name shown. Don't change their words, merge them, or invent more. Use ${TESTIMONIAL_SLOT_TEXT} only for slots beyond these.`,
     ...usable.map((q, n) => `${n + 1}. "${q.body.trim()}" (${q.name}, ${q.rating}/5)`),
   ].join("\n");
 }

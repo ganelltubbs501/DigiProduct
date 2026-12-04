@@ -7,7 +7,7 @@ import { streamText, textResponse } from "@/lib/ai";
 import { agentByKey } from "@/lib/agents";
 import { money, type Product } from "@/lib/products";
 import { featuredReviews, reviewerName } from "@/lib/reviews";
-import { formatQuote, reviewsForPrompt } from "@/lib/testimonials";
+import { formatQuote, reviewsForPrompt, testimonialRule, TESTIMONIAL_SLOT_TEXT } from "@/lib/testimonials";
 
 export async function POST(req: Request) {
   const user = await currentUser();
@@ -26,7 +26,7 @@ export async function POST(req: Request) {
   const reviewBlock = reviewsForPrompt(quotes);
   const quotable = quotes.filter((q) => q.body.trim());
   // Demo copy for page-style agents shows where proof goes: real featured quotes, or an empty slot to fill later.
-  const demoProof = !["sales-page", "short-page"].includes(agent.key) ? "" : quotable.length ? `\n## What buyers say\n\n${quotable.map(formatQuote).join("\n\n")}\n` : "\n[TESTIMONIAL]\n";
+  const demoProof = !["sales-page", "short-page"].includes(agent.key) ? "" : quotable.length ? `\n## What buyers say\n\n${quotable.map(formatQuote).join("\n\n")}\n` : `\n${TESTIMONIAL_SLOT_TEXT}\n`;
 
   const brief = [
     `Product: ${product.title} (${product.kind})`,
@@ -44,7 +44,7 @@ export async function POST(req: Request) {
     .join("\n");
 
   const stream = streamText({
-    system: `You are the "${agent.name}" agent in a launch copy studio. Your job: ${agent.instructions}\nOutput clean Markdown only, with no preamble.`,
+    system: `You are the "${agent.name}" agent in a launch copy studio. Your job: ${agent.instructions}\n${testimonialRule()}\nOutput clean Markdown only, with no preamble.`,
     effort: "medium",
     messages: [{ role: "user", content: `${brief}\n\n${body.extra ? `Extra instructions from the seller: ${body.extra}` : ""}` }],
     demo: () => `# ${agent.name}: ${product.title}\n\n_Demo output: set ANTHROPIC_API_KEY to generate real copy._\n\n**Task:** ${agent.instructions}\n\n**For:** ${product.audience || "your buyer"}\n\n**Promise:** ${product.promise || product.tagline}\n\n- Point one about the result\n- Point two about the speed\n- Point three about who it's for\n${demoProof}`,

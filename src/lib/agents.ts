@@ -54,7 +54,7 @@ export const AGENTS: Agent[] = [
     category: "Sales page",
     description: "A full long-form sales page in Markdown.",
     instructions:
-      "Write a complete sales page in Markdown: headline, subheadline, the problem, why existing options fail, the solution, what's inside (section by section), who it's for / not for, bonuses, guarantee, FAQ, and a clear call to action. Leave clearly marked [PLACEHOLDER] slots for real testimonials instead of inventing them.",
+      "Write a complete sales page in Markdown: headline, subheadline, the problem, why existing options fail, the solution, what's inside (section by section), who it's for / not for, bonuses, guarantee, FAQ, and a clear call to action. Never invent testimonials: leave a testimonial slot where social proof belongs (format given below).",
   },
   {
     key: "short-page",

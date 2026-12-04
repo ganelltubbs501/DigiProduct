@@ -60,8 +60,20 @@ test("migrations have unique, increasing ids and names", () => {
   assert.equal(new Set(MIGRATIONS.map((m) => m.name)).size, MIGRATIONS.length);
 });
 
-import { fillTestimonialSlots, reviewsForPrompt } from "../src/lib/testimonials.ts";
+import { fillTestimonialSlots, reviewsForPrompt, testimonialRule, TESTIMONIAL_SLOT_TEXT } from "../src/lib/testimonials.ts";
 import { buildFollowupEmail, secondEmailFromAsset } from "../src/lib/email-content.ts";
+
+test("the canonical slot and older free-form variants are all filled; other brackets are left alone", () => {
+  const legacy = "[PLACEHOLDER: Real testimonial from a verified reader. Include name, role, and company only with the reader's explicit written permission, and never paraphrase or edit what they said beyond fixing obvious typos.]";
+  const copy = `## What Readers Say\n\n${legacy}\n\n[PLACEHOLDER: Real testimonial from a verified reader.]\n\n${TESTIMONIAL_SLOT_TEXT}\n\n[REVIEW REQUEST LINK] [PRICE]`;
+  const q = (body: string) => ({ rating: 5, body, name: "Sam K." });
+  const r = fillTestimonialSlots(copy, [q("One"), q("Two"), q("Three")]);
+  assert.equal(r.slots, 3);
+  assert.equal(r.filled, 3);
+  assert.ok(!r.content.includes("PLACEHOLDER"));
+  assert.ok(r.content.includes("[REVIEW REQUEST LINK] [PRICE]"));
+  assert.ok(testimonialRule().includes(TESTIMONIAL_SLOT_TEXT));
+});
 
 test("testimonial slots are filled in order with real quotes; extra slots stay", () => {
   const copy = "Intro\n\n[TESTIMONIAL 1]\n\nMore\n\n[PLACEHOLDER: customer review]\n\n[Testimonial 3]";
