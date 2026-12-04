@@ -12,3 +12,14 @@ export async function saveSettings(form: FormData) {
   );
   revalidatePath("/", "layout");
 }
+
+export async function sendTestEmailAction() {
+  const user = await requireUser();
+  const { get } = await import("@/lib/db");
+  const recent = await get("SELECT 1 FROM emails WHERE user_id = ? AND kind = 'test' AND created_at > ?", user.id, new Date(Date.now() - 30_000).toISOString());
+  if (!recent) {
+    const { sendTestEmail } = await import("@/lib/email");
+    await sendTestEmail(user);
+  }
+  revalidatePath("/settings");
+}

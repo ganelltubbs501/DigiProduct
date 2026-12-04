@@ -2,6 +2,7 @@ import "server-only";
 import path from "node:path";
 import fs from "node:fs";
 import { SCHEMA } from "./schema";
+import { MIGRATIONS } from "./migrations";
 import { toPg } from "./sql";
 
 /**
@@ -34,6 +35,18 @@ async function connect(): Promise<Driver> {
       types: { int8: { to: 20, from: [20], serialize: (v: number) => String(v), parse: (v: string) => Number(v) } },
     });
     await sql.unsafe(SCHEMA);
+    await sql.begin(async (tx) => {
+      // One transaction (works through transaction-mode poolers) holding a lock, so
+      // instances starting at the same time don't apply the same migration twice.
+      await tx.unsafe(`SELECT pg_advisory_xact_lock(${MIGRATION_LOCK})`);
+      await applyMigrations(
+        async () => (await tx.unsafe("SELECT id FROM schema_migrations")).map((r) => Number(r.id)),
+        async (m) => {
+          await tx.unsafe(m.sql);
+          await tx.unsafe("INSERT INTO schema_migrations (id, name, applied_at) VALUES ($1, $2, $3)", [m.id, m.name, new Date().toISOString()]);
+        },
+      );
+    });
     return { query: async (text, params) => [...(await sql.unsafe(text, params as never[]))] as Row[] };
   }
 
@@ -42,7 +55,29 @@ async function connect(): Promise<Driver> {
   if (dir !== "memory://") fs.mkdirSync(path.dirname(dir), { recursive: true });
   const pg = new PGlite(dir, { parsers: { 20: (v: string) => Number(v) } });
   await pg.exec(SCHEMA);
+  await applyMigrations(
+    async () => (await pg.query<{ id: number }>("SELECT id FROM schema_migrations")).rows.map((r) => Number(r.id)),
+    async (m) =>
+      pg.transaction(async (tx) => {
+        await tx.exec(m.sql);
+        await tx.query("INSERT INTO schema_migrations (id, name, applied_at) VALUES ($1, $2, $3)", [m.id, m.name, new Date().toISOString()]);
+      }),
+  );
   return { query: async (text, params) => (await pg.query<Row>(text, params)).rows };
+}
+
+const MIGRATION_LOCK = 724_100_001; // arbitrary constant for pg_advisory_xact_lock
+
+async function applyMigrations(applied: () => Promise<number[]>, apply: (m: (typeof MIGRATIONS)[number]) => Promise<unknown>) {
+  const done = new Set(await applied());
+  for (const m of [...MIGRATIONS].sort((a, b) => a.id - b.id)) {
+    if (done.has(m.id)) continue;
+    try {
+      await apply(m);
+    } catch (err) {
+      throw new Error(`Migration ${m.id} (${m.name}) failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
 }
 
 function driver(): Promise<Driver> {

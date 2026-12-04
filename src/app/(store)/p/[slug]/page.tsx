@@ -2,14 +2,14 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { get } from "@/lib/db";
 import { money, productSections, type Product } from "@/lib/products";
-import { paymentsLive } from "@/lib/payments";
+import { cleanRef, paymentsLive } from "@/lib/payments";
 import { renderMarkdown } from "@/lib/markdown";
 import { productFiles } from "@/lib/storage";
 import { formatBytes } from "@/lib/files";
-import { buy } from "@/app/actions/store";
+import { buy, recoverLink } from "@/app/actions/store";
 import { Cover } from "@/app/components/Cover";
 
-type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ error?: string; cancelled?: string }> };
+type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ error?: string; cancelled?: string; ref?: string; recover?: string }> };
 
 async function load(slug: string) {
   return await get<Product & { partner_name: string | null }>(
@@ -51,11 +51,26 @@ export default async function StorePage({ params, searchParams }: Props) {
           {sp.cancelled && <div className="notice info mt">Checkout cancelled. You can try again any time.</div>}
           <form action={buy} className="row mt">
             <input type="hidden" name="slug" value={product.slug} />
+            {cleanRef(sp.ref) && <input type="hidden" name="ref" value={cleanRef(sp.ref)!} />}
             <input type="email" name="email" required placeholder="you@example.com" style={{ flex: 1, minWidth: 200 }} aria-label="Email" />
             <button className="btn primary">Buy now</button>
           </form>
-          <p className="small muted" style={{ margin: "8px 0 0" }}>Instant access. Your download link is also tied to this email.</p>
+          <p className="small muted" style={{ margin: "8px 0 0" }}>Instant access. Your access link is also emailed to you.</p>
         </div>
+
+        <details className="small mt" id="recover" open={Boolean(sp.recover)}>
+          <summary>Already bought this? Get your access link again</summary>
+          {sp.recover === "sent" ? (
+            <div className="notice info mt">If that email address bought this product, we&apos;ve sent its access link. Check your inbox and spam folder.</div>
+          ) : (
+            <form action={recoverLink} className="row mt">
+              <input type="hidden" name="slug" value={product.slug} />
+              <input type="email" name="email" required placeholder="The email you bought with" style={{ flex: 1, minWidth: 200 }} aria-label="Purchase email" />
+              <button className="btn">Email my link</button>
+            </form>
+          )}
+          {sp.recover === "bad" && <div className="notice error mt">Enter a valid email address.</div>}
+        </details>
 
         {product.description && <div className="prose mt-lg" dangerouslySetInnerHTML={{ __html: renderMarkdown(product.description) }} />}
 

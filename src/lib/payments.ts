@@ -1,7 +1,8 @@
 import "server-only";
 import Stripe from "stripe";
 import { randomBytes } from "node:crypto";
-import { get, run, id, now } from "./db";
+import { all, get, run, id, now } from "./db";
+import { appUrl, queueDeliveryEmail } from "./email";
 import type { Product } from "./products";
 
 /**
@@ -21,8 +22,18 @@ export function paymentsLive(): boolean {
   return Boolean(process.env.STRIPE_SECRET_KEY);
 }
 
-function baseUrl(): string {
-  return (process.env.APP_URL || "http://localhost:3000").replace(/\/$/, "");
+const baseUrl = appUrl;
+
+/** Marks an order paid (once) and sends the buyer their link. Safe to call repeatedly. */
+async function markPaid(where: { id?: string; sessionId?: string }): Promise<void> {
+  const rows = where.id
+    ? await allPaid("UPDATE orders SET status = 'paid', paid_at = ? WHERE id = ? AND status <> 'paid' RETURNING id", now(), where.id)
+    : await allPaid("UPDATE orders SET status = 'paid', paid_at = ? WHERE stripe_session_id = ? AND status <> 'paid' RETURNING id", now(), where.sessionId!);
+  for (const r of rows) await queueDeliveryEmail(r.id);
+}
+
+function allPaid(sql: string, ...params: string[]): Promise<{ id: string }[]> {
+  return all<{ id: string }>(sql, ...params);
 }
 
 export type Order = {
@@ -35,36 +46,39 @@ export type Order = {
   stripe_session_id: string | null;
   test_mode: number;
   created_at: string;
+  partner_id: string | null;
+  partner_split_pct: number | null;
+  channel_id: string | null;
+  ref: string | null;
+  paid_at: string | null;
 };
 
+/** Cleans a ?ref= value from a store link: short, URL-safe characters only. */
+export function cleanRef(ref: string | null | undefined): string | null {
+  const v = String(ref ?? "").trim().slice(0, 64);
+  return /^[A-Za-z0-9._~-]+$/.test(v) ? v : null;
+}
+
 /** Returns the URL to send the buyer to next. */
-export async function startCheckout(product: Product, buyerEmail: string): Promise<string> {
+export async function startCheckout(product: Product, buyerEmail: string, ref?: string | null): Promise<string> {
   const orderId = id();
   const token = randomBytes(24).toString("base64url");
   const s = getStripe();
+  // The partner split is copied onto the order at the time of sale, so later edits never rewrite history.
+  const insert = (status: "paid" | "pending", testMode: 0 | 1) =>
+    run(
+      `INSERT INTO orders (id, product_id, buyer_email, amount_cents, status, download_token, test_mode, created_at, partner_id, partner_split_pct, ref)
+       VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?)`,
+      orderId, product.id, buyerEmail, product.price_cents, token, testMode, now(),
+      product.partner_id, product.partner_id ? product.partner_split_pct ?? 0 : null, cleanRef(ref),
+    ).then(() => (status === "paid" ? markPaid({ id: orderId }) : undefined));
 
   if (!s) {
-    await run(
-      "INSERT INTO orders (id, product_id, buyer_email, amount_cents, status, download_token, test_mode, created_at) VALUES (?, ?, ?, ?, 'paid', ?, 1, ?)",
-      orderId,
-      product.id,
-      buyerEmail,
-      product.price_cents,
-      token,
-      now(),
-    );
+    await insert("paid", 1);
     return `/download/${token}?new=1`;
   }
 
-  await run(
-    "INSERT INTO orders (id, product_id, buyer_email, amount_cents, status, download_token, test_mode, created_at) VALUES (?, ?, ?, ?, 'pending', ?, 0, ?)",
-    orderId,
-    product.id,
-    buyerEmail,
-    product.price_cents,
-    token,
-    now(),
-  );
+  await insert("pending", 0);
   const session = await s.checkout.sessions.create({
     mode: "payment",
     customer_email: buyerEmail,
@@ -95,7 +109,7 @@ export async function confirmCheckout(sessionId: string): Promise<Order | null> 
   const order = await get<Order>("SELECT * FROM orders WHERE stripe_session_id = ?", session.id);
   if (!order) return null;
   if (session.payment_status === "paid" && order.status !== "paid") {
-    await run("UPDATE orders SET status = 'paid' WHERE id = ?", order.id);
+    await markPaid({ id: order.id });
     order.status = "paid";
   }
   return order;
@@ -109,7 +123,7 @@ export async function handleWebhook(rawBody: string, signature: string | null): 
   const event = s.webhooks.constructEvent(rawBody, signature, secret);
   if (event.type === "checkout.session.completed") {
     const session = event.data.object as Stripe.Checkout.Session;
-    if (session.payment_status === "paid") await run("UPDATE orders SET status = 'paid' WHERE stripe_session_id = ?", session.id);
+    if (session.payment_status === "paid") await markPaid({ sessionId: session.id });
   }
 }
 

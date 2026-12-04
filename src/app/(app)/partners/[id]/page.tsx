@@ -17,13 +17,17 @@ export default async function PartnerPage({ params }: { params: Promise<{ id: st
   const activity = await all<{ id: string; kind: string; note: string; created_at: string }>("SELECT * FROM partner_activities WHERE partner_id = ? ORDER BY created_at DESC", p.id);
   const products = await all<{ id: string; title: string; status: string; revenue: number; sales: number }>(
     `SELECT pr.id, pr.title, pr.status,
-       (SELECT COALESCE(SUM(amount_cents),0) FROM orders o WHERE o.product_id = pr.id AND o.status = 'paid') AS revenue,
-       (SELECT COUNT(*) FROM orders o WHERE o.product_id = pr.id AND o.status = 'paid') AS sales
-     FROM products pr WHERE pr.partner_id = ? AND pr.user_id = ?`,
-    p.id, user.id,
+       (SELECT COALESCE(SUM(amount_cents),0) FROM orders o WHERE o.product_id = pr.id AND o.partner_id = ? AND o.status = 'paid') AS revenue,
+       (SELECT COUNT(*) FROM orders o WHERE o.product_id = pr.id AND o.partner_id = ? AND o.status = 'paid') AS sales
+     FROM products pr WHERE pr.user_id = ? AND (pr.partner_id = ? OR EXISTS (SELECT 1 FROM orders o WHERE o.product_id = pr.id AND o.partner_id = ?))`,
+    p.id, p.id, user.id, p.id, p.id,
   );
   const revenue = products.reduce((n, x) => n + x.revenue, 0);
-  const owed = Math.round((revenue * p.split_pct) / 100);
+  // Owed is summed per order at the split recorded on each sale.
+  const owed = (await get<{ n: number }>(
+    "SELECT COALESCE(SUM(ROUND(o.amount_cents * COALESCE(o.partner_split_pct, 0) / 100.0)), 0)::bigint AS n FROM orders o JOIN products pr ON pr.id = o.product_id WHERE o.partner_id = ? AND pr.user_id = ? AND o.status = 'paid'",
+    p.id, user.id,
+  ))?.n ?? 0;
   const brief = new URLSearchParams({ topic: `${p.niche} product for ${p.name}'s audience` }).toString();
 
   return (
@@ -40,7 +44,7 @@ export default async function PartnerPage({ params }: { params: Promise<{ id: st
 
       <div className="grid grid-3">
         <div className="card stat"><div className="stat-label">Revenue from their products</div><div className="stat-value">{money(revenue)}</div></div>
-        <div className="card stat"><div className="stat-label">Owed to partner ({p.split_pct}%)</div><div className="stat-value">{money(owed)}</div></div>
+        <div className="card stat"><div className="stat-label">Owed to partner (at each sale&apos;s split)</div><div className="stat-value">{money(owed)}</div></div>
         <div className="card stat"><div className="stat-label">Your share</div><div className="stat-value">{money(revenue - owed)}</div></div>
       </div>
 
@@ -86,7 +90,7 @@ export default async function PartnerPage({ params }: { params: Promise<{ id: st
             <div className="field"><label>Audience size</label><input type="number" name="audience_size" defaultValue={p.audience_size} /></div>
             <div className="field"><label>Niche</label><input type="text" name="niche" defaultValue={p.niche} /></div>
             <div className="field"><label>Email</label><input type="email" name="email" defaultValue={p.email} /></div>
-            <div className="field"><label>Partner&apos;s split %</label><input type="number" name="split_pct" min={0} max={100} defaultValue={p.split_pct} /></div>
+            <div className="field"><label>Partner&apos;s split %</label><input type="number" name="split_pct" min={0} max={100} defaultValue={p.split_pct} /><div className="hint">Used when you link this partner to a product. Products already linked keep their agreed split until you update it on the product page, and past sales never change.</div></div>
           </div>
           <div className="field"><label>Notes and audience questions</label><textarea name="notes" defaultValue={p.notes} style={{ minHeight: 160 }} /></div>
           <div className="spread">

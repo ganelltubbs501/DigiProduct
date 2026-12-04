@@ -4,7 +4,7 @@ import { requireUser } from "@/lib/auth";
 import { all, get } from "@/lib/db";
 import { money, ownedProduct, productOutline, productSections, wordCount } from "@/lib/products";
 import { paymentsLive } from "@/lib/payments";
-import { updateProduct, setPublished, deleteProduct, addSection } from "@/app/actions/products";
+import { updateProduct, setPublished, deleteProduct, addSection, syncPartnerSplit } from "@/app/actions/products";
 import { SectionEditor } from "@/app/components/SectionEditor";
 import { OutlineButton } from "@/app/components/OutlineButton";
 import { Cover } from "@/app/components/Cover";
@@ -22,7 +22,11 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
   const words = sections.reduce((n, s) => n + wordCount(s.content), 0);
   const drafted = sections.filter((s) => wordCount(s.content) > 0).length;
   const partners = await all<{ id: string; name: string; split_pct: number }>("SELECT id, name, split_pct FROM partners WHERE user_id = ? ORDER BY name", user.id);
-  const sales = (await get<{ n: number; total: number }>("SELECT COUNT(*) AS n, COALESCE(SUM(amount_cents),0) AS total FROM orders WHERE product_id = ? AND status = 'paid'", p.id))!;
+  const sales = (await get<{ n: number; total: number; partner_cut: number }>(
+    "SELECT COUNT(*) AS n, COALESCE(SUM(amount_cents),0) AS total, COALESCE(SUM(ROUND(amount_cents * COALESCE(partner_split_pct, 0) / 100.0)), 0)::bigint AS partner_cut FROM orders WHERE product_id = ? AND status = 'paid'",
+    p.id,
+  ))!;
+  const topic = p.topic_id ? await get<{ id: string; name: string; score: number }>("SELECT id, name, score FROM topics WHERE id = ?", p.topic_id) : undefined;
   const assets = (await get<{ n: number }>("SELECT COUNT(*) AS n FROM assets WHERE product_id = ?", p.id))!.n;
   const partner = partners.find((x) => x.id === p.partner_id);
   const files = (await productFiles(p.id)).map((f) => ({ id: f.id, name: f.name, size: f.size }));
@@ -37,6 +41,12 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
             <span className={`badge ${p.status === "published" ? "good" : ""}`}>{p.status}</span>
             <span className="muted">{p.kind} · {money(p.price_cents)} · {words.toLocaleString()} words · {drafted}/{sections.length} sections drafted</span>
           </div>
+          {(topic || p.predicted_score !== null) && (
+            <div className="small muted" style={{ marginTop: 4 }}>
+              Built from {topic ? <Link href="/research">{topic.name}</Link> : "a scored topic"}
+              {p.predicted_score !== null && <> · predicted score {Math.round(p.predicted_score)}/100 when created</>}
+            </div>
+          )}
         </div>
         <div className="row">
           <a className="btn" href={`/api/products/${p.id}/pdf`} target="_blank" rel="noopener">Preview PDF</a>
@@ -57,7 +67,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
       <div className="grid grid-4">
         <div className="card stat"><div className="stat-label">Sales</div><div className="stat-value">{sales.n}</div></div>
         <div className="card stat"><div className="stat-label">Revenue</div><div className="stat-value">{money(sales.total)}</div></div>
-        <div className="card stat"><div className="stat-label">{partner ? `Your share (${100 - partner.split_pct}%)` : "Your share"}</div><div className="stat-value">{money(partner ? Math.round((sales.total * (100 - partner.split_pct)) / 100) : sales.total)}</div></div>
+        <div className="card stat"><div className="stat-label">{p.partner_split_pct !== null && partner ? `Your share (${100 - p.partner_split_pct}%)` : "Your share"}</div><div className="stat-value">{money(sales.total - sales.partner_cut)}</div></div>
         <div className="card stat"><div className="stat-label">Launch assets</div><div className="stat-value">{assets} <Link href={`/studio?product=${p.id}`} className="small">+ add</Link></div></div>
       </div>
 
@@ -105,6 +115,14 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
               <option value="">None</option>
               {partners.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.split_pct}% to partner)</option>)}
             </select>
+            {partner && p.partner_split_pct !== null && (
+              <div className="hint">
+                Agreed split for this product: {p.partner_split_pct}% to {partner.name}. Each sale records the split at the time it happens.
+                {partner.split_pct !== p.partner_split_pct && (
+                  <> {partner.name}&apos;s record now says {partner.split_pct}%. <button className="btn small" formAction={syncPartnerSplit}>Use {partner.split_pct}% for future sales</button></>
+                )}
+              </div>
+            )}
           </div>
           <button className="btn primary">Save listing</button>
           <hr />

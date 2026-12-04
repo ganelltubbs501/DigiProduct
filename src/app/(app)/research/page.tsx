@@ -65,7 +65,7 @@ export default async function ResearchPage({ searchParams }: { searchParams: Pro
               <details key={h.id} className="card">
                 <summary>{new Date(h.created_at).toLocaleString()} · {h.mode === "brief" ? "Creator brief" : "Skills"} · {r.ideas.length} ideas</summary>
                 <p className="small muted mt">{r.value_zone}</p>
-                <div className="grid grid-2">{r.ideas.map((idea, i) => <IdeaCard key={i} idea={idea} />)}</div>
+                <div className="grid grid-2">{r.ideas.map((idea, i) => <IdeaCard key={i} idea={idea} ideaRef={`${h.id}:${i}`} />)}</div>
               </details>
             );
           })}

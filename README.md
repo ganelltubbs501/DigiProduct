@@ -16,7 +16,7 @@ It covers the whole build-and-launch loop: **find a topic people already pay for
 | **Storefront** | `/p/[slug]` | Public product page with Stripe Checkout and automatic delivery to a private buyer page (`/download/[token]`) with a formatted **PDF download** (cover, linked contents, bookmarks, page numbers), a Markdown copy, and any uploaded files. Runs in test mode without Stripe. |
 | **Audience Finder** | `/distribution` | Searches the web for communities, creator types and search queries where buyers gather (with sources), then tracks each channel (idea → researching → active → converting → dropped). The latest search for each product, sources included, stays on the page. |
 | **Partner CRM** | `/partners` | Kanban pipeline for creator partnerships on revenue splits: activity log, linked products, and automatic owed/your-share accounting. |
-| **Sales** | `/sales` | All orders with partner splits. |
+| **Sales** | `/sales` | All orders with the partner split recorded at the time of each sale, and each buyer email's status with a Resend button. |
 | **Launch Review** | `/review` | A scored diagnosis (market, offer, product completeness, sales page, distribution effort, assets) from real product data, with a 14-day action plan. Flags products live 60+ days with no sales. |
 | **90-Day Challenge** | `/leaderboard` | Revenue leaderboard over each member's first 90 days. Opt-in and can be hidden. |
 | **Coach** | `/coach` | Streaming AI coach that sees your products, progress and sales. |
@@ -65,7 +65,10 @@ Sign up at `/signup`. The first account works like any other: there's no admin r
 | `UPLOAD_DIR` | No | Location of local uploads (default `./data/uploads`). |
 | `STRIPE_SECRET_KEY` | No | Enables real payments. Without it the store runs in **test mode** and orders are marked paid immediately. |
 | `STRIPE_WEBHOOK_SECRET` | No | Verifies `POST /api/stripe/webhook` (`checkout.session.completed`). Orders are also confirmed when the buyer returns from Checkout. |
-| `APP_URL` | With Stripe | Public base URL for Stripe redirects. |
+| `RESEND_API_KEY` | For buyer emails | Resend API key. Without it (or `EMAIL_FROM`), emails are recorded as "not sent" and buyers rely on the on-screen link. |
+| `EMAIL_FROM` | For buyer emails | Sender, on a domain verified in Resend, e.g. `Your Store <orders@yourdomain.com>`. |
+| `EMAIL_REPLY_TO` | No | Where buyer replies go (default: the seller's account email). |
+| `APP_URL` | No | Public base URL for Stripe redirects and email links. On Vercel it defaults to the production domain. |
 
 ## Deploying to Vercel
 
@@ -75,6 +78,10 @@ Sign up at `/signup`. The first account works like any other: there's no admin r
 4. **Deploy.** Tables are created automatically on the first request.
 5. **File uploads (optional):** in the project's **Storage** tab, create a **Blob** store with **Private** access and connect it to the project (this adds `BLOB_READ_WRITE_TOKEN`), then redeploy. Files upload straight from the browser to Blob, so Vercel's 4.5 MB request limit doesn't apply, and buyers download through short-lived signed links.
 6. **Stripe webhook (optional):** in Stripe, add an endpoint at `https://<your-domain>/api/stripe/webhook` for `checkout.session.completed`, then put its signing secret in `STRIPE_WEBHOOK_SECRET`.
+
+**Buyer emails (optional but recommended):** create a free [Resend](https://resend.com) account, verify a domain you own, create an API key, and set `RESEND_API_KEY` and `EMAIL_FROM` in Vercel. Buyers then get their access link by email after paying, and can request it again from the store page ("Already bought this?"). Settings has a test-send button and a log of recent emails.
+
+**Claude API key:** use a key created inside a workspace in the Claude Console. A key not scoped to a workspace fails every AI call with a 400 error: "This API key is not scoped to a workspace, so this request must include the anthropic-workspace-id header."
 
 **Timeouts.** AI drafting, research and the coach can take minutes. The AI routes and app pages request `maxDuration = 300` seconds. Vercel's Hobby plan allows that with Fluid Compute (the default for new projects); if a long draft is cut off, check your project's function duration limit.
 
@@ -104,7 +111,10 @@ src/
     products.ts      Product queries and helpers
     progress.ts      Journey metrics, checklist, next step
     auth.ts          Email/password auth (scrypt), session cookies
-    db.ts, schema.ts Postgres connection (postgres.js or PGlite) and schema
+    db.ts, schema.ts Postgres connection (postgres.js or PGlite) and baseline schema
+    migrations.ts    Numbered schema migrations (run once each, in order)
+    email.ts         Sending layer (Resend), outbox, delivery and link recovery
+    email-content.ts Buyer email copy from the Welcome Email asset or a plain template (unit-tested)
     sql.ts           `?` → `$n` placeholder conversion (unit-tested)
     markdown.ts      Markdown rendering with raw HTML disabled
     pdf.ts           Markdown → PDF (cover, contents, bookmarks, page numbers; unit-tested)
@@ -128,4 +138,8 @@ tests/               Unit tests
 - Uploads allow common document, spreadsheet, slide, image, design, audio, video, font and archive formats. HTML, SVG and executables are blocked. A product can have up to 25 files.
 - Deleting a file or product removes the stored file too. Back up important originals elsewhere.
 - Refunds are handled in Stripe; the order status here isn't updated on refund.
+- Schema changes ship as numbered migrations in `src/lib/migrations.ts`. They run automatically on the first request after a deploy, once, inside a transaction with a lock (safe when several instances start together), and are recorded in `schema_migrations`. Never edit a shipped migration; add a new one.
+- Partner splits are locked per product when a partner is linked, and copied onto each order at the time of sale. Editing a partner's split never changes past sales; the product page offers to apply a new rate to future sales.
+- Products remember the idea and scored topic they were built from, plus the predicted score at creation, for later predicted-vs-actual reporting.
+- Store links accept `?ref=code`; the code is saved on the order for attribution.
 - Back up your Postgres database like any other. Locally, the embedded database is the `data/pglite` folder.

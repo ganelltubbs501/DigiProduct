@@ -102,6 +102,7 @@ export function TopicCard({ topic }: { topic: TopicRow }) {
         </button>
         <form action={createProduct}>
           <input type="hidden" name="title" value={topic.estimate?.sharper_angle || topic.name} />
+          <input type="hidden" name="topic_id" value={topic.id} />
           <input type="hidden" name="promise" value="" />
           <button className="btn small primary">Build a product</button>
         </form>

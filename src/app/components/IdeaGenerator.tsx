@@ -40,7 +40,7 @@ export function IdeaGenerator({ defaultSkills }: { defaultSkills: string }) {
         <div className="mt-lg">
           <div className="notice info">{state.result.value_zone}</div>
           <div className="grid grid-2">
-            {state.result.ideas.map((idea, i) => <IdeaCard key={i} idea={idea} />)}
+            {state.result.ideas.map((idea, i) => <IdeaCard key={i} idea={idea} ideaRef={state.ideaSetId ? `${state.ideaSetId}:${i}` : undefined} />)}
           </div>
         </div>
       )}
@@ -48,7 +48,7 @@ export function IdeaGenerator({ defaultSkills }: { defaultSkills: string }) {
   );
 }
 
-export function IdeaCard({ idea }: { idea: Idea }) {
+export function IdeaCard({ idea, ideaRef }: { idea: Idea; ideaRef?: string }) {
   return (
     <div className="card" style={{ background: "var(--surface-2)", boxShadow: "none" }}>
       <div className="spread"><h3 style={{ margin: 0 }}>{idea.title}</h3><span className="badge">{idea.kind}</span></div>
@@ -60,6 +60,7 @@ export function IdeaCard({ idea }: { idea: Idea }) {
         <form action={createProduct}>
           {(["title", "kind", "audience", "problem", "promise"] as const).map((k) => <input key={k} type="hidden" name={k} value={idea[k]} />)}
           <input type="hidden" name="price" value={idea.suggested_price_usd} />
+          {ideaRef && <input type="hidden" name="idea_ref" value={ideaRef} />}
           <button className="btn small primary">Build this (${idea.suggested_price_usd})</button>
         </form>
       </div>

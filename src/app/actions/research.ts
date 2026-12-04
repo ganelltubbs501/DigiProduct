@@ -6,7 +6,7 @@ import { get, id, now, run } from "@/lib/db";
 import { estimateSignals, estimatesToSignals, ideasFromBrief, ideasFromSkills, type IdeasResult } from "@/lib/research";
 import { clampSignal, scoreTopic, type Signals } from "@/lib/scoring";
 
-export type IdeasState = { result?: IdeasResult; error?: string } | undefined;
+export type IdeasState = { result?: IdeasResult; ideaSetId?: string; error?: string } | undefined;
 
 export async function generateIdeas(_: IdeasState, form: FormData): Promise<IdeasState> {
   const user = await requireUser();
@@ -25,9 +25,10 @@ export async function generateIdeas(_: IdeasState, form: FormData): Promise<Idea
       if (!input.audience) return { error: "Describe the audience." };
       result = await ideasFromBrief(input as { audience: string; expertise: string; problem: string; result: string });
     }
-    await run("INSERT INTO ideas (id, user_id, mode, input_json, result_json, created_at) VALUES (?, ?, ?, ?, ?, ?)", id(), user.id, mode, JSON.stringify(input), JSON.stringify(result), now());
+    const ideaSetId = id();
+    await run("INSERT INTO ideas (id, user_id, mode, input_json, result_json, created_at) VALUES (?, ?, ?, ?, ?, ?)", ideaSetId, user.id, mode, JSON.stringify(input), JSON.stringify(result), now());
     revalidatePath("/research");
-    return { result };
+    return { result, ideaSetId };
   } catch (err) {
     return { error: err instanceof AIError ? err.message : "Something went wrong generating ideas." };
   }

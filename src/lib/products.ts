@@ -20,6 +20,14 @@ export type Product = {
   cover_hue: number;
   created_at: string;
   published_at: string | null;
+  idea_id: string | null;
+  idea_index: number | null;
+  topic_id: string | null;
+  predicted_score: number | null;
+  predicted_signals_json: string | null;
+  predicted_at: string | null;
+  /** Partner's split agreed for this product, locked when the partner was linked. */
+  partner_split_pct: number | null;
 };
 
 export type Section = {
