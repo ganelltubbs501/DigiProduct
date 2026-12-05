@@ -31,6 +31,13 @@ export async function setUpdateMode(form: FormData) {
   revalidatePath(`/products/${p.id}`);
 }
 
+/** Buyer turns update emails back on from their page. */
+export async function resumeUpdateEmails(form: FormData) {
+  const token = String(form.get("token") ?? "");
+  await run("UPDATE orders SET updates_optout = 0 WHERE download_token = ?", token);
+  redirect(`/download/${token}?updatesresumed=1#update-emails`);
+}
+
 /** Buyer turns off update emails from their page. */
 export async function stopUpdateEmails(form: FormData) {
   const token = String(form.get("token") ?? "");

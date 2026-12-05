@@ -8,15 +8,15 @@ import { formatBytes } from "@/lib/files";
 import { stopFollowups, submitReview } from "@/app/actions/reviews";
 import type { BuyerReview } from "@/lib/reviews";
 import { buyerView, recordUpdateView } from "@/lib/versions";
-import { stopUpdateEmails } from "@/app/actions/versions";
+import { resumeUpdateEmails, stopUpdateEmails } from "@/app/actions/versions";
 
 export const metadata = { title: "Your purchase", robots: { index: false } };
 
-type Props = { params: Promise<{ token: string }>; searchParams: Promise<{ new?: string; stop?: string; stopped?: string; review?: string; stopupdates?: string; updatesstopped?: string }> };
+type Props = { params: Promise<{ token: string }>; searchParams: Promise<{ new?: string; stop?: string; stopped?: string; review?: string; stopupdates?: string; updatesstopped?: string; updatesresumed?: string }> };
 
 export default async function DownloadPage({ params, searchParams }: Props) {
   const { token } = await params;
-  const { new: isNew, stop, stopped, review: reviewState, stopupdates, updatesstopped } = await searchParams;
+  const { new: isNew, stop, stopped, review: reviewState, stopupdates, updatesstopped, updatesresumed } = await searchParams;
   const order = await orderByToken(token);
   if (!order) notFound();
   const product = await get<Product>("SELECT * FROM products WHERE id = ?", order.product_id);
@@ -78,6 +78,7 @@ export default async function DownloadPage({ params, searchParams }: Props) {
           <span className="badge">Version {view.entitled}</span>{" "}
           {view.entitledVersion && <span className="muted">updated {new Date(view.entitledVersion.created_at).toLocaleDateString()} · </span>}
           <span className="muted">{order.updates_until ? (view.active ? `Updates included until ${new Date(order.updates_until).toLocaleDateString()}` : "Your year of updates has ended") : "All future updates included"}</span>
+          <br /><span className="muted">The PDF, Markdown and files on this page are version {view.entitled}{view.active ? "; they update automatically when a new version is published" : ""}.</span>
         </p>
       )}
       {!view.active && view.latest > view.entitled && (
@@ -132,6 +133,24 @@ export default async function DownloadPage({ params, searchParams }: Props) {
           )}
         </section>
       ))}
+      {view.versions.length > 0 && view.active && (
+        <div className="card mt small" id="update-emails">
+          {updatesresumed && <p className="notice info" style={{ marginTop: 0 }}>Update emails are back on.</p>}
+          {order.updates_optout ? (
+            <form action={resumeUpdateEmails} className="spread">
+              <input type="hidden" name="token" value={token} />
+              <span>Update emails are off for this product. New versions still appear on this page.</span>
+              <button className="btn small">Turn update emails on</button>
+            </form>
+          ) : (
+            <form action={stopUpdateEmails} className="spread">
+              <input type="hidden" name="token" value={token} />
+              <span>You get an email when this product is updated.</span>
+              <button className="btn small">Stop update emails</button>
+            </form>
+          )}
+        </div>
+      )}
       <section id="review" className="card mt">
         <h2>Rate this product</h2>
         {reviewState === "thanks" && <div className="notice info">Thanks for your review.{myReview?.public_consent ? " It will appear on the product page once it's published." : " It's shared privately with the seller."}</div>}
