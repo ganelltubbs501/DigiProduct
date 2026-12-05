@@ -144,9 +144,15 @@ export async function confirmCheckout(sessionId: string): Promise<Order | null> 
 /** Stripe webhook: the reliable path for marking orders paid. */
 export async function handleWebhook(rawBody: string, signature: string | null): Promise<void> {
   const s = getStripe();
-  const secret = process.env.STRIPE_WEBHOOK_SECRET;
-  if (!s || !secret || !signature) throw new Error("Webhook not configured");
-  const event = s.webhooks.constructEvent(rawBody, signature, secret);
+  // The platform endpoint and the Connect endpoint (events on connected accounts) each have their own secret.
+  const secrets = [process.env.STRIPE_WEBHOOK_SECRET, process.env.STRIPE_CONNECT_WEBHOOK_SECRET].filter((x): x is string => Boolean(x));
+  if (!s || !secrets.length || !signature) throw new Error("Webhook not configured");
+  let event: Stripe.Event | null = null;
+  let lastErr: unknown;
+  for (const secret of secrets) {
+    try { event = s.webhooks.constructEvent(rawBody, signature, secret); break; } catch (err) { lastErr = err; }
+  }
+  if (!event) throw lastErr instanceof Error ? lastErr : new Error("Bad signature");
   if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") {
     const session = event.data.object as Stripe.Checkout.Session;
     if (session.payment_status === "paid") await markPaid({ sessionId: session.id });

@@ -383,4 +383,58 @@ CREATE TABLE IF NOT EXISTS payouts (
 );
 `,
   },
+  {
+    id: 7,
+    name: "seasons_and_pods",
+    sql: `
+-- Seasons: calendar-quarter 90-day cohorts. Members join in the first week; pods of 4-6 form after it.
+CREATE TABLE IF NOT EXISTS seasons (
+  id TEXT PRIMARY KEY, -- e.g. 2027-Q1
+  name TEXT NOT NULL,
+  starts_at TEXT NOT NULL,
+  ends_at TEXT NOT NULL,
+  join_until TEXT NOT NULL,
+  pods_formed_at TEXT,
+  ended_at TEXT,
+  report_json TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS pods (
+  id TEXT PRIMARY KEY,
+  season_id TEXT NOT NULL REFERENCES seasons(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+-- Revenue and sales are hidden from pod-mates unless the member opts in for that season.
+CREATE TABLE IF NOT EXISTS season_members (
+  season_id TEXT NOT NULL REFERENCES seasons(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  pod_id TEXT REFERENCES pods(id) ON DELETE SET NULL,
+  public_name TEXT NOT NULL,
+  revenue_display TEXT NOT NULL DEFAULT 'hidden', -- hidden | range | exact
+  digest_emails INTEGER NOT NULL DEFAULT 1,
+  niche TEXT NOT NULL DEFAULT '',
+  steps_at_join INTEGER NOT NULL DEFAULT 0,
+  joined_at TEXT NOT NULL,
+  final_steps INTEGER,
+  final_sales INTEGER,
+  final_revenue_cents INTEGER,
+  final_launches INTEGER,
+  PRIMARY KEY (season_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS season_members_pod ON season_members (pod_id);
+-- One weekly digest per member per pod week, with a snapshot to compare against next week.
+CREATE TABLE IF NOT EXISTS pod_digests (
+  id TEXT PRIMARY KEY,
+  pod_id TEXT NOT NULL REFERENCES pods(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  week INTEGER NOT NULL,
+  content TEXT NOT NULL,
+  steps_json TEXT NOT NULL DEFAULT '[]',
+  launches_json TEXT NOT NULL DEFAULT '[]',
+  created_at TEXT NOT NULL,
+  UNIQUE (pod_id, user_id, week)
+);
+`,
+  },
 ];

@@ -160,10 +160,10 @@ Everything the finder returns is a suggestion. Verify each channel exists and fi
       },
       {
         id: "g3",
-        title: "The 90-day challenge",
+        title: "Seasons and pods",
         minutes: 3,
-        body: `Everyone starts at zero on the day they join. The leaderboard ranks revenue over your first 90 days. It's opt-in and you can hide yourself any time in Settings. It's there for momentum, not as a promise of results: most people's first product makes little, and that's normal.`,
-        action: { label: "View the leaderboard", href: "/leaderboard" },
+        body: `Seasons are 90-day cohorts that start each quarter. Join in the first week and you're matched into a small pod of members at a similar stage, who see each other's checklist progress and launches, with a weekly digest from the Coach. Your revenue stays hidden unless you choose to show it. It's there for momentum, not as a promise of results: most people's first product makes little, and that's normal.`,
+        action: { label: "Open Seasons", href: "/seasons" },
       },
     ],
   },

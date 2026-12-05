@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { seasonMembership } from "@/lib/seasons";
+import { seasonDay } from "@/lib/seasons-math";
 import { requireUser } from "@/lib/auth";
 import { all } from "@/lib/db";
 import { checklist, daysSince, journey, nextStep } from "@/lib/progress";
@@ -12,7 +14,8 @@ export default async function Dashboard() {
   const steps = checklist(j);
   const next = nextStep(j);
   const done = steps.filter((s) => s.done).length;
-  const challengeDay = Math.min(90, daysSince(user.challenge_started_at) + 1);
+  const season = await seasonMembership(user.id);
+  const seasonDayNum = season ? seasonDay({ startsAt: season.starts_at }, new Date()) : 0;
   const recent = await all<{ title: string; buyer_email: string; amount_cents: number; created_at: string; test_mode: number }>(
     `SELECT p.title, o.buyer_email, o.amount_cents, o.created_at, o.test_mode FROM orders o JOIN products p ON p.id = o.product_id
      WHERE p.user_id = ? AND o.status = 'paid' ORDER BY o.created_at DESC LIMIT 5`,
@@ -24,7 +27,7 @@ export default async function Dashboard() {
       <div className="page-head">
         <div>
           <h1>Welcome back, {user.name.split(" ")[0]}</h1>
-          <p>Day {challengeDay} of your 90-day challenge.</p>
+          <p>{season ? (seasonDayNum >= 1 ? <>Day {Math.min(90, seasonDayNum)} of the <Link href="/seasons">{season.name}</Link>.</> : <>You&apos;re signed up for the <Link href="/seasons">{season.name}</Link>.</>) : <>Join a <Link href="/seasons">season</Link> to build alongside a small pod.</>}</p>
         </div>
         {next && <Link href={next.href} className="btn primary">Next: {next.label}</Link>}
       </div>

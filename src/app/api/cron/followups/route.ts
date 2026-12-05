@@ -2,6 +2,7 @@ import { runDueFollowups } from "@/lib/followups";
 import { runDueScheduledReviews } from "@/lib/operations";
 import { endDueSmokeTests } from "@/lib/smoke-tests";
 import { runPayoutJobs } from "@/lib/exchange";
+import { runSeasonJobs } from "@/lib/seasons";
 
 export const maxDuration = 300;
 
@@ -21,5 +22,6 @@ export async function GET(req: Request) {
   const followups = await runDueFollowups();
   const reviews = await runDueScheduledReviews();
   const payouts = await runPayoutJobs();
-  return Response.json({ ...followups, scheduledReviews: reviews, smokeTestsEnded, payouts });
+  const seasons = await runSeasonJobs();
+  return Response.json({ ...followups, scheduledReviews: reviews, smokeTestsEnded, payouts, seasons });
 }

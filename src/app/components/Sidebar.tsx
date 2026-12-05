@@ -7,7 +7,7 @@ const NAV: { label: string; items: [string, string][] }[] = [
   { label: "Home", items: [["/dashboard", "Dashboard"], ["/academy", "Academy"]] },
   { label: "Research", items: [["/research", "Demand Lab"], ["/smoke", "Smoke Tests"], ["/partners", "Partner CRM"], ["/exchange", "Partner Exchange"]] },
   { label: "Build & launch", items: [["/products", "Products"], ["/studio", "Launch Studio"]] },
-  { label: "Distribute & grow", items: [["/distribution", "Audience Finder"], ["/sales", "Sales"], ["/buyer-reviews", "Buyer Reviews"], ["/review", "Launch Review"], ["/leaderboard", "90-Day Challenge"]] },
+  { label: "Distribute & grow", items: [["/distribution", "Audience Finder"], ["/sales", "Sales"], ["/buyer-reviews", "Buyer Reviews"], ["/review", "Launch Review"], ["/seasons", "Seasons"]] },
   { label: "Help", items: [["/coach", "Coach"]] },
 ];
 
