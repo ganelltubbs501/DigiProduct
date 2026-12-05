@@ -6,13 +6,15 @@ import { daysSince } from "@/lib/progress";
 import { ProductPicker } from "@/app/components/ProductPicker";
 import { ReviewButton } from "@/app/components/ReviewButton";
 import { cancelScheduledReview, scheduleReview } from "@/app/actions/review";
+import { CalibrationReport, PredictionCard } from "@/app/components/LedgerPanels";
+import { userWeights } from "@/lib/ledger-data";
 
 export const metadata = { title: "Launch Review" };
 
 export default async function ReviewPage({ searchParams }: { searchParams: Promise<{ product?: string }> }) {
   const user = await requireUser();
-  const products = await all<{ id: string; title: string; published_at: string | null; orders: number }>(
-    "SELECT p.id, p.title, p.published_at, (SELECT COUNT(*) FROM orders o WHERE o.product_id = p.id AND o.status = 'paid') AS orders FROM products p WHERE p.user_id = ? ORDER BY p.created_at DESC",
+  const products = await all<{ id: string; title: string; published_at: string | null; orders: number; predicted_score: number | null }>(
+    "SELECT p.id, p.title, p.published_at, p.predicted_score, (SELECT COUNT(*) FROM orders o WHERE o.product_id = p.id AND o.status = 'paid') AS orders FROM products p WHERE p.user_id = ? ORDER BY p.created_at DESC",
     user.id,
   );
   const { product } = await searchParams;
@@ -37,6 +39,8 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
         <div className="small muted">{selected.published_at ? `Live ${days} days · ${selected.orders} sales` : "Not published yet"}</div>
         <ReviewButton productId={selected.id} />
       </div>
+      <PredictionCard productId={selected.id} hasPrediction={selected.predicted_score != null} />
+      <CalibrationReport userId={user.id} weights={userWeights(user)} />
       <div className="card mt" id="scheduled">
         <h2>Scheduled reviews</h2>
         <p className="small muted">A scheduled review runs automatically on its date (checked once a day) and appears below.</p>

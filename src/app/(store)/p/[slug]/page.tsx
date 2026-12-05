@@ -10,6 +10,8 @@ import { publishedReviews, reviewerName, reviewStats, stars } from "@/lib/review
 import { publishDueReviews } from "@/lib/followups";
 import { buy, recoverLink } from "@/app/actions/store";
 import { Cover } from "@/app/components/Cover";
+import { TrackView } from "@/app/components/TrackView";
+import { priceFor, visitorId } from "@/lib/visitors";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ error?: string; cancelled?: string; ref?: string; recover?: string }> };
 
@@ -35,6 +37,8 @@ export default async function StorePage({ params, searchParams }: Props) {
   const files = await productFiles(product.id);
   await publishDueReviews(product.id); // cheap; keeps auto-publishing current between cron runs
   const [reviews, stats] = await Promise.all([publishedReviews(product.id), reviewStats(product.id)]);
+  // During a Price Lab test each visitor keeps seeing the price their cookie was assigned.
+  const price = await priceFor(product, await visitorId());
 
   return (
     <div className="grid" style={{ gridTemplateColumns: "minmax(0, 300px) minmax(0, 1fr)", gap: 36 }}>
@@ -53,7 +57,7 @@ export default async function StorePage({ params, searchParams }: Props) {
 
         <div className="card mt">
           <div className="spread">
-            <div className="stat-value">{money(product.price_cents)}</div>
+            <div className="stat-value" data-price={price.priceCents}>{money(price.priceCents)}</div>
             {!paymentsLive() && <span className="badge warn">Test mode: no real payment</span>}
           </div>
           {sp.error === "email" && <div className="notice error mt">Enter a valid email address.</div>}
@@ -117,6 +121,7 @@ export default async function StorePage({ params, searchParams }: Props) {
           ))}
         </section>
       )}
+      <TrackView productId={product.id} refCode={cleanRef(sp.ref)} />
       <style>{`@media (max-width: 720px) { .grid[style] { grid-template-columns: 1fr !important; gap: 20px !important; } .grid[style] > div:first-child { max-width: 180px; } }`}</style>
     </div>
   );

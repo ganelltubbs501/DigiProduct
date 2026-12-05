@@ -15,6 +15,7 @@ export type User = {
   followups_enabled: number;
   checkin_days: number;
   review_days: number;
+  score_weights_json: string | null;
   challenge_started_at: string | null;
   created_at: string;
 };
@@ -63,7 +64,7 @@ export async function currentUser(): Promise<User | null> {
   if (!token) return null;
   const user = await get<User>(
     `SELECT u.id, u.email, u.name, u.skills, u.leaderboard_opt_in, u.public_name, u.leaderboard_revenue,
-            u.followups_enabled, u.checkin_days, u.review_days, u.challenge_started_at, u.created_at
+            u.followups_enabled, u.checkin_days, u.review_days, u.score_weights_json, u.challenge_started_at, u.created_at
      FROM sessions s JOIN users u ON u.id = s.user_id
      WHERE s.token = ? AND s.expires_at > ?`,
     token,

@@ -62,6 +62,26 @@ export const SIGNALS: SignalDef[] = [
   },
 ];
 
+export type Weights = Record<SignalKey, number>;
+
+export const DEFAULT_WEIGHTS: Weights = Object.fromEntries(SIGNALS.map((s) => [s.key, s.weight])) as Weights;
+
+/** Cleans personal weights: every signal present, each 5-50%, summing to 1. Falls back to the published weights. */
+export function normalizeWeights(w: Partial<Weights> | null | undefined): Weights {
+  if (!w) return { ...DEFAULT_WEIGHTS };
+  const raw = SIGNALS.map((s) => {
+    const v = Number(w[s.key]);
+    return Number.isFinite(v) ? Math.max(0.05, Math.min(0.5, v)) : s.weight;
+  });
+  const total = raw.reduce((a, b) => a + b, 0);
+  const out = Object.fromEntries(SIGNALS.map((s, i) => [s.key, Math.round((raw[i] / total) * 1000) / 1000])) as Weights;
+  return out;
+}
+
+export function isDefaultWeights(w: Weights): boolean {
+  return SIGNALS.every((s) => Math.abs(w[s.key] - s.weight) < 0.0005);
+}
+
 export type Breakdown = {
   key: SignalKey;
   label: string;
@@ -77,12 +97,15 @@ export function clampSignal(n: unknown): number {
   return Math.max(0, Math.min(10, Math.round(v * 10) / 10));
 }
 
-export function scoreTopic(signals: Signals): { score: number; breakdown: Breakdown; verdict: Verdict } {
+/** Score with the published weights, or a user's personal weights (from the Prediction Ledger) when given. */
+export function scoreTopic(signals: Signals, weights?: Weights | null): { score: number; breakdown: Breakdown; verdict: Verdict } {
+  const w = weights ?? DEFAULT_WEIGHTS;
   const breakdown: Breakdown = SIGNALS.map((s) => {
     const raw = clampSignal(signals[s.key]);
     const effective = s.inverted ? 10 - raw : raw;
-    const points = Math.round(effective * s.weight * 10 * 10) / 10; // out of weight*100
-    return { key: s.key, label: s.label, raw, effective, weight: s.weight, points };
+    const weight = w[s.key] ?? s.weight;
+    const points = Math.round(effective * weight * 10 * 10) / 10; // out of weight*100
+    return { key: s.key, label: s.label, raw, effective, weight, points };
   });
   let score = Math.round(breakdown.reduce((sum, b) => sum + b.points, 0) * 10) / 10;
 

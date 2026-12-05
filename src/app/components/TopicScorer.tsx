@@ -5,7 +5,7 @@ import { createProduct } from "@/app/actions/products";
 import { startSmokeTest, type SmokeCreateState } from "@/app/actions/smoke";
 import { blendIntent, MIN_VISITORS, scoreWithSmoke, type SmokeSignal } from "@/lib/smoke";
 import Link from "next/link";
-import { SIGNALS, scoreTopic, weakestSignal, type Signals } from "@/lib/scoring";
+import { SIGNALS, scoreTopic, weakestSignal, type Signals, type Weights } from "@/lib/scoring";
 import type { SignalEstimate } from "@/lib/research";
 
 export function NewTopicForm({ initialTopic }: { initialTopic: string }) {
@@ -38,12 +38,12 @@ function SmokeButton({ topicId }: { topicId: string }) {
   );
 }
 
-export function TopicCard({ topic, smoke }: { topic: TopicRow; smoke?: TopicSmoke | null }) {
+export function TopicCard({ topic, smoke, weights }: { topic: TopicRow; smoke?: TopicSmoke | null; weights?: Weights | null }) {
   const [signals, setSignals] = useState<Signals>(topic.signals);
   const [saving, startSaving] = useTransition();
   const [dirty, setDirty] = useState(false);
-  const { score, breakdown, verdict } = scoreWithSmoke(signals, smoke?.signal ?? null);
-  const estimateOnly = scoreTopic(signals).score;
+  const { score, breakdown, verdict } = scoreWithSmoke(signals, smoke?.signal ?? null, weights);
+  const estimateOnly = scoreTopic(signals, weights).score;
   const s = smoke?.signal ?? null;
   const weakest = weakestSignal(breakdown);
   const reasoning = new Map(topic.estimate?.estimates.map((e) => [e.key, e]) ?? []);
@@ -66,7 +66,7 @@ export function TopicCard({ topic, smoke }: { topic: TopicRow; smoke?: TopicSmok
             <div key={s.key}>
               <div className="spread small">
                 <strong>{s.label}{s.inverted ? " (lower is better)" : ""}</strong>
-                <span className="muted">{signals[s.key]}/10 → {b.points} of {s.weight * 100} pts</span>
+                <span className="muted">{signals[s.key]}/10 → {b.points} of {Math.round(b.weight * 100)} pts</span>
               </div>
               <input
                 type="range" min={0} max={10} step={0.5} value={signals[s.key]} aria-label={s.label}

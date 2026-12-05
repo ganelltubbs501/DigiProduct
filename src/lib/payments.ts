@@ -60,20 +60,31 @@ export function cleanRef(ref: string | null | undefined): string | null {
 }
 
 /** Returns the URL to send the buyer to next. */
-export async function startCheckout(product: Product, buyerEmail: string, ref?: string | null): Promise<string> {
+export async function startCheckout(
+  product: Product,
+  buyerEmail: string,
+  ref?: string | null,
+  extra: { priceTest?: { id: string; arm: string } | null; visitor?: string | null } = {},
+): Promise<string> {
   const orderId = id();
   const token = randomBytes(24).toString("base64url");
   const s = getStripe();
   // The partner split is copied onto the order at the time of sale, so later edits never rewrite history.
   // A ref that is one of this product's channel codes attributes the sale to that channel.
   const refCode = cleanRef(ref);
-  const channel = refCode ? await get<{ id: string }>("SELECT id FROM channels WHERE ref_code = ? AND product_id = ?", refCode, product.id) : undefined;
+  // Without a ref on this visit, the visitor's most recent tracked-link click for this product counts (last click).
+  const channel =
+    (refCode ? await get<{ id: string }>("SELECT id FROM channels WHERE ref_code = ? AND product_id = ?", refCode, product.id) : undefined) ??
+    (extra.visitor
+      ? await get<{ id: string }>("SELECT c.id FROM channel_clicks k JOIN channels c ON c.id = k.channel_id WHERE k.visitor = ? AND c.product_id = ? ORDER BY k.created_at DESC LIMIT 1", extra.visitor, product.id)
+      : undefined);
   const insert = (status: "paid" | "pending", testMode: 0 | 1) =>
     run(
-      `INSERT INTO orders (id, product_id, buyer_email, amount_cents, status, download_token, test_mode, created_at, partner_id, partner_split_pct, ref, channel_id)
-       VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO orders (id, product_id, buyer_email, amount_cents, status, download_token, test_mode, created_at, partner_id, partner_split_pct, ref, channel_id, price_test_id, price_arm, visitor)
+       VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       orderId, product.id, buyerEmail, product.price_cents, token, testMode, now(),
       product.partner_id, product.partner_id ? product.partner_split_pct ?? 0 : null, refCode, channel?.id ?? null,
+      extra.priceTest?.id ?? null, extra.priceTest?.arm ?? null, extra.visitor ?? null,
     ).then(() => (status === "paid" ? markPaid({ id: orderId }) : undefined));
 
   if (!s) {

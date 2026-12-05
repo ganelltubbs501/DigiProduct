@@ -67,7 +67,7 @@ export async function updateProduct(form: FormData) {
   // Lock the split when a partner is linked (or changed); keep the existing lock otherwise.
   const splitPct = !partner ? null : partner.id === p.partner_id && p.partner_split_pct !== null ? p.partner_split_pct : partner.split_pct;
   await run(
-    `UPDATE products SET title = ?, slug = ?, audience = ?, problem = ?, promise = ?, tagline = ?, description = ?, price_cents = ?, partner_id = ?, partner_split_pct = ?, cover_hue = ? WHERE id = ?`,
+    `UPDATE products SET title = ?, slug = ?, audience = ?, problem = ?, promise = ?, tagline = ?, description = ?, price_cents = ?, partner_id = ?, partner_split_pct = ?, cover_hue = ?, sources_appendix = ? WHERE id = ?`,
     title,
     title === p.title ? p.slug : await uniqueSlug(title, p.id),
     field(form, "audience"), field(form, "problem"), field(form, "promise"),
@@ -76,6 +76,7 @@ export async function updateProduct(form: FormData) {
     partner?.id ?? null,
     splitPct,
     Math.max(0, Math.min(359, Number(form.get("cover_hue") || p.cover_hue))),
+    form.get("sources_appendix") === "on" ? 1 : 0,
     p.id,
   );
   revalidatePath(`/products/${p.id}`);

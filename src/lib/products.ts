@@ -15,6 +15,7 @@ export type Product = {
   price_cents: number;
   status: "draft" | "published";
   outline_json: string;
+  sources_appendix: number;
   tagline: string;
   description: string;
   cover_hue: number;

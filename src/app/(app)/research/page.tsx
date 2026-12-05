@@ -5,6 +5,7 @@ import type { IdeasResult, SignalEstimate } from "@/lib/research";
 import { IdeaGenerator, IdeaCard } from "@/app/components/IdeaGenerator";
 import { NewTopicForm, TopicCard, type TopicSmoke } from "@/app/components/TopicScorer";
 import { topicSmoke } from "@/lib/operations";
+import { userWeights } from "@/lib/ledger-data";
 
 export const metadata = { title: "Demand Lab" };
 
@@ -15,6 +16,7 @@ export default async function ResearchPage({ searchParams }: { searchParams: Pro
     "SELECT id, name, signals_json, rationale, score FROM topics WHERE user_id = ? ORDER BY score DESC, created_at DESC",
     user.id,
   );
+  const weights = userWeights(user);
   const tests = await all<{ id: string; topic_id: string; status: string }>("SELECT id, topic_id, status FROM smoke_tests WHERE user_id = ? ORDER BY created_at DESC", user.id);
   const smoke = new Map<string, TopicSmoke>();
   for (const t of topics) {
@@ -45,11 +47,11 @@ export default async function ResearchPage({ searchParams }: { searchParams: Pro
           <thead><tr><th>Signal</th><th>Weight</th><th>What it measures</th><th>Evidence to look for</th></tr></thead>
           <tbody>
             {SIGNALS.map((s) => (
-              <tr key={s.key}><td>{s.label}{s.inverted ? " (inverted)" : ""}</td><td className="num">{s.weight * 100}%</td><td>{s.question}</td><td className="muted">{s.evidence}</td></tr>
+              <tr key={s.key}><td>{s.label}{s.inverted ? " (inverted)" : ""}</td><td className="num">{Math.round((weights?.[s.key] ?? s.weight) * 100)}%{weights && Math.round(weights[s.key] * 100) !== Math.round(s.weight * 100) ? <span className="small muted"> (published {s.weight * 100}%)</span> : null}</td><td>{s.question}</td><td className="muted">{s.evidence}</td></tr>
             ))}
           </tbody>
         </table>
-        <p className="mt" style={{ marginBottom: 0 }}>Score = Σ(signal × weight × 10). Competition is inverted (10 − value). If buyer intent is below 3, the score is capped at 45. Bands: 75+ Build it, 60+ Promising, 45+ Validate first, otherwise Skip. A launched smoke test blends its measured signup rate into buyer intent (up to half of it for a waitlist, once 30+ people have visited); the topic shows both numbers.</p>
+        <p className="mt" style={{ marginBottom: 0 }}>Score = Σ(signal × weight × 10). Competition is inverted (10 − value). If buyer intent is below 3, the score is capped at 45. {weights ? "These are your personal weights, approved from your Prediction Ledger (Launch Review); reset them there. " : ""}Bands: 75+ Build it, 60+ Promising, 45+ Validate first, otherwise Skip. A launched smoke test blends its measured signup rate into buyer intent (up to half of it for a waitlist, once 30+ people have visited); the topic shows both numbers.</p>
       </details>
 
       {topics.length > 0 && (
@@ -57,7 +59,7 @@ export default async function ResearchPage({ searchParams }: { searchParams: Pro
           <h2 className="mt-lg">Your topics</h2>
           <div className="stack">
             {topics.map((t) => (
-              <TopicCard key={t.id} topic={{ id: t.id, name: t.name, signals: parseJSON<Signals>(t.signals_json, { demand: 5, intent: 5, pain: 5, competition: 5, fit: 5 }), estimate: parseJSON<SignalEstimate | null>(t.rationale, null) }} smoke={smoke.get(t.id) ?? null} />
+              <TopicCard key={t.id} topic={{ id: t.id, name: t.name, signals: parseJSON<Signals>(t.signals_json, { demand: 5, intent: 5, pain: 5, competition: 5, fit: 5 }), estimate: parseJSON<SignalEstimate | null>(t.rationale, null) }} smoke={smoke.get(t.id) ?? null} weights={weights} />
             ))}
           </div>
         </>

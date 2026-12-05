@@ -7,6 +7,8 @@ import { prepareAgentRun } from "./studio";
 import { prepareSectionDraft } from "./drafting";
 import { channelLinksFor, createProductFor, outlineFor, scheduleReviewFor, scoreTopicFor } from "./operations";
 import { PRODUCT_KINDS } from "./research";
+import { after } from "next/server";
+import { checkSectionClaims } from "./claims";
 import { verdictFor } from "./scoring";
 
 /**
@@ -144,6 +146,8 @@ export async function executeTool(user: { id: string; skills: string }, tool: To
       if (!prep) throw new Error("That section no longer exists.");
       const text = await generateText({ system: prep.system, messages: prep.messages, effort: "medium", demo: prep.demo });
       await prep.save(text);
+      // Receipts Inside: check the new draft's claims in the background.
+      after(() => checkSectionClaims(user.id, i.section_id).then(() => undefined));
       const words = text.split(/\s+/).filter(Boolean).length;
       return { text: `Drafted section ${prep.section.position}, "${prep.section.title}" (${words.toLocaleString("en-US")} words).`, links: [{ label: "Open in Product Builder", href: `/products/${prep.product.id}` }] };
     }

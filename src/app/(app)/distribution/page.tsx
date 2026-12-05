@@ -6,6 +6,7 @@ import { CHANNEL_STATUSES } from "@/lib/constants";
 import { Finder } from "@/app/components/Finder";
 import { channelLink } from "@/lib/operations";
 import { money } from "@/lib/products";
+import { channelHistory, platformKey } from "@/lib/attribution";
 import { ProductPicker } from "@/app/components/ProductPicker";
 
 export const metadata = { title: "Audience Finder" };
@@ -20,10 +21,21 @@ export default async function DistributionPage({ searchParams }: { searchParams:
   if (!selected)
     return (<><h1>Audience Finder</h1><div className="card"><p>Create a product first.</p><Link className="btn primary" href="/products/new">New product</Link></div></>);
 
-  const channels = await all<{ id: string; name: string; platform: string; url: string; est_audience: number; fit_notes: string; angle: string; status: string; ref_code: string | null; sales: number; revenue: number }>(
-    "SELECT c.*, (SELECT COUNT(*)::int FROM orders o WHERE o.channel_id = c.id AND o.status = 'paid') AS sales, (SELECT COALESCE(SUM(o.amount_cents), 0)::int FROM orders o WHERE o.channel_id = c.id AND o.status = 'paid') AS revenue FROM channels c WHERE c.product_id = ? AND c.user_id = ? ORDER BY CASE status WHEN 'converting' THEN 0 WHEN 'active' THEN 1 WHEN 'researching' THEN 2 WHEN 'idea' THEN 3 ELSE 4 END, est_audience DESC",
+  const channels = await all<{ id: string; name: string; platform: string; url: string; est_audience: number; fit_notes: string; angle: string; status: string; ref_code: string | null; sales: number; revenue: number; clicks: number }>(
+    "SELECT c.*, (SELECT COUNT(*)::int FROM channel_clicks k WHERE k.channel_id = c.id) AS clicks, (SELECT COUNT(*)::int FROM orders o WHERE o.channel_id = c.id AND o.status = 'paid') AS sales, (SELECT COALESCE(SUM(o.amount_cents), 0)::int FROM orders o WHERE o.channel_id = c.id AND o.status = 'paid') AS revenue FROM channels c WHERE c.product_id = ? AND c.user_id = ? ORDER BY CASE status WHEN 'converting' THEN 0 WHEN 'active' THEN 1 WHEN 'researching' THEN 2 WHEN 'idea' THEN 3 ELSE 4 END, est_audience DESC",
     selected.id, user.id,
   );
+  // Rank by measured results: what converted here first, then platforms that converted on your other products.
+  const history = await channelHistory(user.id, selected.id);
+  const hist = new Map(history.map((h) => [platformKey(h.platform), h]));
+  const statusRank: Record<string, number> = { converting: 0, active: 1, researching: 2, idea: 3, dropped: 5 };
+  channels.sort((a, b) => {
+    const s = (statusRank[a.status] ?? 4) - (statusRank[b.status] ?? 4);
+    if (s) return s;
+    if (b.sales !== a.sales) return b.sales - a.sales;
+    const ha = hist.get(platformKey(a.platform)), hb = hist.get(platformKey(b.platform));
+    return (hb?.sales ?? 0) - (ha?.sales ?? 0) || (hb?.clicks ?? 0) - (ha?.clicks ?? 0) || b.clicks - a.clicks || b.est_audience - a.est_audience;
+  });
   const run = await get<{ result_json: string; created_at: string }>(
     "SELECT result_json, created_at FROM finder_runs WHERE product_id = ? AND user_id = ? ORDER BY created_at DESC LIMIT 1", selected.id, user.id,
   );
@@ -37,10 +49,11 @@ export default async function DistributionPage({ searchParams }: { searchParams:
         <ProductPicker products={products} selected={selected.id} basePath="/distribution" />
       </div>
       <Finder key={selected.id} productId={selected.id} lastRun={lastRun} />
-      <div className="grid grid-3 mt">
-        <div className="card stat"><div className="stat-label">Channels tracked</div><div className="stat-value">{channels.length}</div></div>
-        <div className="card stat"><div className="stat-label">Active / converting</div><div className="stat-value">{channels.filter((c) => c.status === "active" || c.status === "converting").length}</div></div>
-        <div className="card stat"><div className="stat-label">Est. reach (active)</div><div className="stat-value">{reach.toLocaleString()}</div></div>
+      <div className="grid grid-4 mt">
+        <div className="card stat"><div className="stat-label">Predicted reach (active)</div><div className="stat-value">{reach.toLocaleString()}</div><div className="small muted">{channels.filter((c) => c.status === "active" || c.status === "converting").length} of {channels.length} channels active</div></div>
+        <div className="card stat"><div className="stat-label">Tracked clicks</div><div className="stat-value">{channels.reduce((n, c) => n + c.clicks, 0)}</div></div>
+        <div className="card stat"><div className="stat-label">Attributed sales</div><div className="stat-value">{channels.reduce((n, c) => n + c.sales, 0)}</div></div>
+        <div className="card stat"><div className="stat-label">Attributed revenue</div><div className="stat-value">{money(channels.reduce((n, c) => n + c.revenue, 0))}</div></div>
       </div>
 
       <div className="card mt">
@@ -48,15 +61,16 @@ export default async function DistributionPage({ searchParams }: { searchParams:
         <p className="small muted">Share each channel&apos;s tracked link when you post there: sales that come through it are counted on that channel.{selected.status === "published" ? "" : " Links work once the product is published."}</p>
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>Channel</th><th>Why buyers are here / angle</th><th className="num">Est. size</th><th>Tracked link</th><th className="num">Sales</th><th>Status</th><th /></tr></thead>
+            <thead><tr><th>Channel</th><th>Why buyers are here / angle</th><th className="num">Est. size</th><th>Tracked link</th><th className="num">Clicks</th><th className="num">Sales</th><th>Status</th><th /></tr></thead>
             <tbody>
               {channels.map((c) => (
                 <tr key={c.id}>
-                  <td><strong>{c.url ? <a href={c.url} target="_blank" rel="noopener noreferrer nofollow">{c.name}</a> : c.name}</strong><div className="small muted">{c.platform}</div></td>
+                  <td><strong>{c.url ? <a href={c.url} target="_blank" rel="noopener noreferrer nofollow">{c.name}</a> : c.name}</strong><div className="small muted">{c.platform}</div>{hist.get(platformKey(c.platform))?.sales ? <span className="badge good small proven">{c.platform} sold {hist.get(platformKey(c.platform))!.sales} on your other products</span> : null}</td>
                   <td className="small">{c.fit_notes}{c.angle && <div className="muted">→ {c.angle}</div>}</td>
                   <td className="num small">{c.est_audience ? `~${c.est_audience.toLocaleString()}` : "?"}</td>
                   <td className="small" style={{ minWidth: 200 }}>{c.ref_code && <input readOnly className="tracked-link" aria-label={`Tracked link for ${c.name}`} value={channelLink(selected.slug, c.ref_code)} style={{ width: "100%", fontSize: 12 }} />}</td>
-                  <td className="num small">{c.sales}{c.sales > 0 && <div className="muted">{money(c.revenue)}</div>}</td>
+                  <td className="num small">{c.clicks}</td>
+                  <td className="num small">{c.sales}{c.sales > 0 && <div className="muted">{money(c.revenue)}</div>}{c.clicks > 0 && <div className="muted">{((c.sales / c.clicks) * 100).toFixed(0)}% of clicks</div>}</td>
                   <td>
                     <form action={setChannelStatus} className="row" style={{ flexWrap: "nowrap" }}>
                       <input type="hidden" name="id" value={c.id} />
@@ -68,7 +82,7 @@ export default async function DistributionPage({ searchParams }: { searchParams:
                   <td><form action={deleteChannel}><input type="hidden" name="id" value={c.id} /><button className="btn small danger" aria-label="Delete">×</button></form></td>
                 </tr>
               ))}
-              {channels.length === 0 && <tr><td colSpan={7} className="muted">No channels yet. Run the finder or add one you know.</td></tr>}
+              {channels.length === 0 && <tr><td colSpan={8} className="muted">No channels yet. Run the finder or add one you know.</td></tr>}
             </tbody>
           </table>
         </div>

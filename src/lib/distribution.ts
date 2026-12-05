@@ -19,7 +19,7 @@ const FinderSchema = z.object({
 });
 export type FinderResult = z.infer<typeof FinderSchema> & { sources?: Source[]; researched?: boolean };
 
-export async function findAudiences(p: { title: string; audience: string; problem: string; promise: string }): Promise<FinderResult> {
+export async function findAudiences(p: { title: string; audience: string; problem: string; promise: string }, history = ""): Promise<FinderResult> {
   const brief = `Product: ${p.title}\nBuyer: ${p.audience}\nProblem: ${p.problem}\nPromise: ${p.promise}`;
   let research: { notes: string; sources: Source[] } | null = null;
   const warnings: string[] = [];
@@ -42,7 +42,7 @@ export async function findAudiences(p: { title: string; audience: string; proble
         ? "Use the research notes: prefer channels the research actually found, use the URLs and sizes it reported, and set url to \"\" and est_audience to 0 when the notes don't give them. Don't invent communities."
         : "You have no live data, so member counts are rough estimates from your knowledge; set url to \"\" when unsure."
     } Emphasise free, rules-respecting ways to contribute value. Warn about communities that ban self-promotion.`,
-    prompt: `${brief}${research ? `\n\nResearch notes from a web search just now:\n${research.notes}` : ""}`,
+    prompt: `${brief}${history ? `\n\n${history}` : ""}${research ? `\n\nResearch notes from a web search just now:\n${research.notes}` : ""}`,
     demo: () => ({
       search_queries: [`"${p.audience}" subreddit`, `${p.problem} facebook group`, `${p.title} discord`, `site:reddit.com "${p.problem}"`],
       channels: [

@@ -3,11 +3,13 @@ import { randomBytes } from "node:crypto";
 import { all, get, id, now, run } from "./db";
 import { appUrl } from "./email";
 import { findAudiences, type FinderResult } from "./distribution";
+import { channelHistory, historyForPrompt } from "./attribution";
 import { ownedProduct, productSections, uniqueSlug, wordCount } from "./products";
 import { estimateSignals, estimatesToSignals, outlineProduct, PRODUCT_KINDS } from "./research";
 import { reviewLaunch } from "./review";
 import { daysSince } from "./progress";
-import { scoreTopic } from "./scoring";
+import { scoreTopic, type Weights } from "./scoring";
+import { userWeights } from "./ledger-data";
 import { pooledSignal, scoreWithSmoke } from "./smoke";
 
 /**
@@ -17,10 +19,16 @@ import { pooledSignal, scoreWithSmoke } from "./smoke";
 
 // ---------- Demand Lab ----------
 
-export async function scoreTopicFor(user: { id: string; skills: string }, topic: string, context = ""): Promise<{ id: string; score: number }> {
+/** The user's personal scoring weights (Prediction Ledger), or null for the published ones. */
+export async function weightsOf(userId: string): Promise<Weights | null> {
+  const row = await get<{ score_weights_json: string | null }>("SELECT score_weights_json FROM users WHERE id = ?", userId);
+  return row ? userWeights(row) : null;
+}
+
+export async function scoreTopicFor(user: { id: string; skills: string; score_weights_json?: string | null }, topic: string, context = ""): Promise<{ id: string; score: number }> {
   const est = await estimateSignals(topic, context || user.skills);
   const signals = estimatesToSignals(est);
-  const { score, breakdown } = scoreTopic(signals);
+  const { score, breakdown } = scoreTopic(signals, await weightsOf(user.id));
   const topicId = id();
   await run(
     "INSERT INTO topics (id, user_id, name, signals_json, score, breakdown_json, rationale, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -92,7 +100,7 @@ export async function createProductFor(userId: string, input: NewProduct): Promi
   const topic = await originTopic(userId, input.topicId ?? "", title, audience);
   const idea = await originIdea(userId, input.ideaRef ?? "");
   // The prediction includes any measured smoke-test demand for the topic at this moment.
-  const predicted = topic ? scoreWithSmoke(JSON.parse(topic.signals_json), await topicSmoke(topic.id)).score : null;
+  const predicted = topic ? scoreWithSmoke(JSON.parse(topic.signals_json), await topicSmoke(topic.id), await weightsOf(userId)).score : null;
   const productId = id();
   const created = now();
   await run(
@@ -147,7 +155,7 @@ export async function insertChannel(userId: string, productId: string, c: { name
 export async function findAudiencesFor(userId: string, productId: string): Promise<Omit<FinderResult, "channels"> & { channelCount: number }> {
   const p = await ownedProduct(userId, productId);
   if (!p) throw new Error("Product not found.");
-  const result = await findAudiences(p);
+  const result = await findAudiences(p, historyForPrompt(await channelHistory(userId, p.id)));
   for (const c of result.channels) {
     await insertChannel(userId, p.id, { name: c.name, platform: c.platform, url: c.url, est_audience: c.est_audience, fit_notes: c.why_buyers_are_here, angle: c.angle });
   }

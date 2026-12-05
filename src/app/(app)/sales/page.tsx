@@ -10,11 +10,11 @@ export const metadata = { title: "Sales" };
 export default async function SalesPage() {
   const user = await requireUser();
   // Splits come from the order (snapshotted at sale), not the partner record, so edits never rewrite history.
-  const orders = await all<{ id: string; title: string; buyer_email: string; amount_cents: number; status: string; created_at: string; test_mode: number; partner: string | null; split_pct: number | null; email_status: string | null; email_error: string | null }>(
-    `SELECT o.id, p.title, o.buyer_email, o.amount_cents, o.status, o.created_at, o.test_mode, pa.name AS partner, o.partner_split_pct AS split_pct,
+  const orders = await all<{ id: string; title: string; buyer_email: string; amount_cents: number; status: string; created_at: string; test_mode: number; partner: string | null; split_pct: number | null; email_status: string | null; email_error: string | null; channel: string | null; ref: string | null; price_arm: string | null }>(
+    `SELECT o.id, p.title, o.buyer_email, o.amount_cents, o.status, o.created_at, o.test_mode, pa.name AS partner, o.partner_split_pct AS split_pct, ch.name AS channel, o.ref, o.price_arm,
        (SELECT e.status FROM emails e WHERE e.order_id = o.id AND e.kind IN ('delivery','recovery') ORDER BY e.created_at DESC LIMIT 1) AS email_status,
        (SELECT e.error FROM emails e WHERE e.order_id = o.id AND e.kind IN ('delivery','recovery') ORDER BY e.created_at DESC LIMIT 1) AS email_error
-     FROM orders o JOIN products p ON p.id = o.product_id LEFT JOIN partners pa ON pa.id = o.partner_id
+     FROM orders o JOIN products p ON p.id = o.product_id LEFT JOIN partners pa ON pa.id = o.partner_id LEFT JOIN channels ch ON ch.id = o.channel_id
      WHERE p.user_id = ? ORDER BY o.created_at DESC LIMIT 500`,
     user.id,
   );
@@ -36,13 +36,14 @@ export default async function SalesPage() {
       </div>
       <div className="card mt table-wrap">
         <table className="table">
-          <thead><tr><th>Date</th><th>Product</th><th>Buyer</th><th>Partner</th><th>Status</th><th>Email</th><th className="num">Amount</th></tr></thead>
+          <thead><tr><th>Date</th><th>Product</th><th>Buyer</th><th>Source</th><th>Partner</th><th>Status</th><th>Email</th><th className="num">Amount</th></tr></thead>
           <tbody>
             {orders.map((o) => (
               <tr key={o.id}>
                 <td className="small">{new Date(o.created_at).toLocaleString()}</td>
                 <td>{o.title}</td>
                 <td className="small">{o.buyer_email}</td>
+                <td className="small order-source">{o.channel ?? (o.ref ? <span className="muted">ref: {o.ref}</span> : "—")}{o.price_arm && <div className="muted">Price Lab {o.price_arm.toUpperCase()}</div>}</td>
                 <td className="small">{o.partner ? `${o.partner} (${o.split_pct}%)` : "—"}</td>
                 <td><span className={`badge ${o.status === "paid" ? "good" : "warn"}`}>{o.status}{o.test_mode ? " · test" : ""}</span></td>
                 <td className="small">
@@ -58,7 +59,7 @@ export default async function SalesPage() {
                 <td className="num">{money(o.amount_cents)}</td>
               </tr>
             ))}
-            {orders.length === 0 && <tr><td colSpan={7} className="muted">No orders yet.</td></tr>}
+            {orders.length === 0 && <tr><td colSpan={8} className="muted">No orders yet.</td></tr>}
           </tbody>
         </table>
       </div>

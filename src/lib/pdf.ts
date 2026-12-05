@@ -15,7 +15,7 @@ export type PdfInput = {
   kind?: string;
   audience?: string;
   hue?: number;
-  sections: { title: string; content: string }[];
+  sections: { title: string; content: string; label?: string }[];
 };
 
 const PAGE = { size: "LETTER" as const, margin: 72 };
@@ -292,7 +292,7 @@ export function renderPdf(input: PdfInput): Promise<Buffer> {
     doc.addNamedDestination(`section-${i + 1}`);
     doc.outline.addItem(toWinAnsi(s.title));
     const ctx: Ctx = { x: left, width: fullWidth, size: BODY, color: INK };
-    doc.font(FONT.bold).fontSize(10).fillColor(accent).text(`PART ${i + 1}`, left, PAGE.margin, { characterSpacing: 1.2, width: fullWidth });
+    doc.font(FONT.bold).fontSize(10).fillColor(accent).text(s.label ?? `PART ${i + 1}`, left, PAGE.margin, { characterSpacing: 1.2, width: fullWidth });
     doc.moveDown(0.3);
     const tokens = Lexer.lex(s.content.trim(), { gfm: true });
     // Drafts start with their own heading; use it as the chapter title, otherwise print the section title.

@@ -1,5 +1,6 @@
 "use client";
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { saveSection, deleteSection, moveSection } from "@/app/actions/products";
 import { useStream } from "./useStream";
 
@@ -19,12 +20,18 @@ export function SectionEditor({ section, index, total }: { section: Section; ind
   const [saved, setSaved] = useState(true);
   const [saving, startSave] = useTransition();
   const { streaming, error, start, stop } = useStream();
+  const router = useRouter();
 
   const draft = async () => {
     setOpen(true);
     const full = await start(`/api/sections/${section.id}/draft`, { notes, title, brief }, (t) => setContent(t));
     setContent(full.trim());
     setSaved(true); // the server saves the finished draft
+    // Receipts Inside: check the new draft's facts and figures, then show the claims panel.
+    if (full.trim()) {
+      router.refresh();
+      fetch(`/api/sections/${section.id}/claims`, { method: "POST" }).finally(() => router.refresh());
+    }
   };
 
   const save = () =>

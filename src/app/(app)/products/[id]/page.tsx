@@ -10,14 +10,20 @@ import { OutlineButton } from "@/app/components/OutlineButton";
 import { Cover } from "@/app/components/Cover";
 import { ConfirmButton } from "@/app/components/ConfirmButton";
 import { FileManager } from "@/app/components/FileManager";
+import { PriceLabCard } from "@/app/components/PriceLabCard";
+import { ClaimsPanel } from "@/app/components/ClaimsPanel";
+import { contentHash, productClaims } from "@/lib/claims";
 import { blobAccess, maxUploadBytes, productFiles, storageMode } from "@/lib/storage";
 
-export default async function ProductPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ProductPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ pricelab?: string }> }) {
   const { id } = await params;
+  const { pricelab } = await searchParams;
   const user = await requireUser();
   const p = await ownedProduct(user.id, id);
   if (!p) notFound();
   const sections = await productSections(p.id);
+  const claims = await productClaims(p.id);
+  const runningTest = Boolean(await get("SELECT 1 FROM price_tests WHERE product_id = ? AND status = 'running'", p.id));
   const outline = productOutline(p);
   const words = sections.reduce((n, s) => n + wordCount(s.content), 0);
   const drafted = sections.filter((s) => wordCount(s.content) > 0).length;
@@ -86,7 +92,15 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
             )}
             {sections.length === 0 && <p className="muted mt" style={{ marginBottom: 0 }}>Generate an outline to get a section plan, or add sections yourself below.</p>}
           </div>
-          {sections.map((s, i) => <SectionEditor key={s.id} section={s} index={i} total={sections.length} />)}
+          {sections.map((s, i) => {
+            const c = claims.get(s.id);
+            return (
+              <div key={s.id}>
+                <SectionEditor section={s} index={i} total={sections.length} />
+                <ClaimsPanel sectionId={s.id} hasContent={Boolean(s.content.trim())} data={c ? { status: c.status, claims: c.claims, error: c.error, stale: c.content_hash !== contentHash(s.content), checkedAt: c.checked_at } : null} />
+              </div>
+            );
+          })}
           <form action={addSection} className="card row" style={{ padding: 12 }}>
             <input type="hidden" name="id" value={p.id} />
             <input type="text" name="title" placeholder="New section title" style={{ flex: 1, minWidth: 180 }} />
@@ -96,6 +110,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
           {words > 0 && words < 1500 && <div className="notice">Reviewers of AI-built products agree the raw drafts read as generic. Add your own examples and edit every section before you publish.</div>}
         </div>
 
+        <div>
         <form action={updateProduct} className="card">
           <input type="hidden" name="id" value={p.id} />
           <h2>Store listing</h2>
@@ -103,7 +118,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
           <div className="field"><label>Title</label><input type="text" name="title" defaultValue={p.title} /></div>
           <div className="field"><label>Tagline</label><input type="text" name="tagline" defaultValue={p.tagline} /></div>
           <div className="grid grid-2">
-            <div className="field"><label>Price (USD)</label><input type="number" name="price" min={0} step={1} defaultValue={p.price_cents / 100} /></div>
+            <div className="field"><label>Price (USD)</label><input type="number" name="price" min={0} step={1} defaultValue={p.price_cents / 100} />{runningTest && <div className="hint">A Price Lab test is running, so the store shows its two prices until it ends.</div>}</div>
             <div className="field"><label>Cover colour</label><input type="range" name="cover_hue" min={0} max={359} defaultValue={p.cover_hue} /></div>
           </div>
           <div className="field"><label>Buyer</label><input type="text" name="audience" defaultValue={p.audience} /></div>
@@ -124,6 +139,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
               </div>
             )}
           </div>
+          <div className="field row"><input id="sources_appendix" type="checkbox" name="sources_appendix" defaultChecked={p.sources_appendix === 1} /><label htmlFor="sources_appendix" style={{ margin: 0 }}>Add a sources appendix to the buyer PDF <span className="hint">(lists each sourced claim with its link)</span></label></div>
           <button className="btn primary">Save listing</button>
           <hr />
           <div className="row">
@@ -131,6 +147,8 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
             <Link className="btn small" href={`/review?product=${p.id}`}>Launch review</Link>
           </div>
         </form>
+        <PriceLabCard product={p} error={pricelab} />
+        </div>
       </div>
       <form action={deleteProduct} className="mt-lg">
         <input type="hidden" name="id" value={p.id} />

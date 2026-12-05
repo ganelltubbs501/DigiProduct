@@ -208,4 +208,74 @@ CREATE TABLE IF NOT EXISTS smoke_visits (
 );
 `,
   },
+  {
+    id: 5,
+    name: "measurement_layer",
+    sql: `
+-- Unique storefront visitors (first-party cookie), for conversion rates.
+CREATE TABLE IF NOT EXISTS product_views (
+  product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  visitor TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (product_id, visitor)
+);
+
+-- Attribution Loop: unique visitors who arrived through a channel's tracked link.
+CREATE TABLE IF NOT EXISTS channel_clicks (
+  channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+  visitor TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (channel_id, visitor)
+);
+
+-- Price Lab: two-price tests. Arm "a" is the price when the test started.
+CREATE TABLE IF NOT EXISTS price_tests (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'running', -- running | ended
+  price_a_cents INTEGER NOT NULL,
+  price_b_cents INTEGER NOT NULL,
+  started_at TEXT NOT NULL,
+  ended_at TEXT,
+  applied_cents INTEGER,
+  created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS price_tests_one_running ON price_tests (product_id) WHERE status = 'running';
+CREATE TABLE IF NOT EXISTS price_test_views (
+  test_id TEXT NOT NULL REFERENCES price_tests(id) ON DELETE CASCADE,
+  visitor TEXT NOT NULL,
+  arm TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (test_id, visitor)
+);
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS price_test_id TEXT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS price_arm TEXT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS visitor TEXT;
+
+-- Prediction Ledger: personal scoring weights (null = the published weights), with a history.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS score_weights_json TEXT;
+CREATE TABLE IF NOT EXISTS weight_changes (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  from_json TEXT,
+  to_json TEXT,
+  reason TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+
+-- Receipts Inside: the latest claims check for each section, and the buyer PDF appendix switch.
+CREATE TABLE IF NOT EXISTS section_claims (
+  section_id TEXT PRIMARY KEY REFERENCES sections(id) ON DELETE CASCADE,
+  product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  content_hash TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'checking', -- checking | done | failed
+  claims_json TEXT NOT NULL DEFAULT '[]',
+  sources_json TEXT NOT NULL DEFAULT '[]',
+  error TEXT,
+  checked_at TEXT NOT NULL
+);
+ALTER TABLE products ADD COLUMN IF NOT EXISTS sources_appendix INTEGER NOT NULL DEFAULT 0;
+`,
+  },
 ];

@@ -5,6 +5,7 @@ import { AIError } from "@/lib/ai";
 import { get, id, now, run } from "@/lib/db";
 import { ideasFromBrief, ideasFromSkills, type IdeasResult } from "@/lib/research";
 import { scoreTopicFor } from "@/lib/operations";
+import { userWeights } from "@/lib/ledger-data";
 import { clampSignal, scoreTopic, type Signals } from "@/lib/scoring";
 
 export type IdeasState = { result?: IdeasResult; ideaSetId?: string; error?: string } | undefined;
@@ -61,7 +62,7 @@ export async function saveTopicSignals(topicId: string, signals: Signals) {
     competition: clampSignal(signals.competition),
     fit: clampSignal(signals.fit),
   };
-  const { score, breakdown } = scoreTopic(clean);
+  const { score, breakdown } = scoreTopic(clean, userWeights(user));
   await run("UPDATE topics SET signals_json = ?, score = ?, breakdown_json = ? WHERE id = ?", JSON.stringify(clean), score, JSON.stringify(breakdown), topicId);
   revalidatePath("/research");
 }

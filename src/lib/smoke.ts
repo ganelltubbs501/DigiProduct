@@ -3,7 +3,7 @@
  * buyer-intent reading that is blended into the topic's AI/user estimate. Every step is
  * shown to the user next to the estimate.
  */
-import { clampSignal, scoreTopic, type Signals } from "./scoring.ts";
+import { clampSignal, scoreTopic, type Signals, type Weights } from "./scoring.ts";
 
 /** Below this many visitors a test says nothing yet. */
 export const MIN_VISITORS = 30;
@@ -61,6 +61,6 @@ export function blendIntent(estimate: number, s: SmokeSignal | null): number {
 }
 
 /** The topic score with measured demand factored in. Same formula, intent replaced by the blend. */
-export function scoreWithSmoke(signals: Signals, s: SmokeSignal | null) {
-  return scoreTopic({ ...signals, intent: blendIntent(signals.intent, s) });
+export function scoreWithSmoke(signals: Signals, s: SmokeSignal | null, weights?: Weights | null) {
+  return scoreTopic({ ...signals, intent: blendIntent(signals.intent, s) }, weights);
 }
