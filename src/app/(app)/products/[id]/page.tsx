@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { all, get } from "@/lib/db";
-import { money, ownedProduct, productOutline, productSections, wordCount } from "@/lib/products";
+import { PARTNER_SHARE_SQL, money, ownedProduct, productOutline, productSections, wordCount } from "@/lib/products";
 import { paymentsLive } from "@/lib/payments";
 import { updateProduct, setPublished, deleteProduct, addSection, syncPartnerSplit } from "@/app/actions/products";
 import { SectionEditor } from "@/app/components/SectionEditor";
@@ -15,9 +15,9 @@ import { ClaimsPanel } from "@/app/components/ClaimsPanel";
 import { contentHash, productClaims } from "@/lib/claims";
 import { blobAccess, maxUploadBytes, productFiles, storageMode } from "@/lib/storage";
 
-export default async function ProductPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ pricelab?: string }> }) {
+export default async function ProductPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ pricelab?: string; delete?: string }> }) {
   const { id } = await params;
-  const { pricelab } = await searchParams;
+  const { pricelab, delete: deleteError } = await searchParams;
   const user = await requireUser();
   const p = await ownedProduct(user.id, id);
   if (!p) notFound();
@@ -29,12 +29,13 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
   const drafted = sections.filter((s) => wordCount(s.content) > 0).length;
   const partners = await all<{ id: string; name: string; split_pct: number }>("SELECT id, name, split_pct FROM partners WHERE user_id = ? ORDER BY name", user.id);
   const sales = (await get<{ n: number; total: number; partner_cut: number }>(
-    "SELECT COUNT(*) AS n, COALESCE(SUM(amount_cents),0) AS total, COALESCE(SUM(ROUND(amount_cents * COALESCE(partner_split_pct, 0) / 100.0)), 0)::bigint AS partner_cut FROM orders WHERE product_id = ? AND status = 'paid'",
+    `SELECT COUNT(*) AS n, COALESCE(SUM(o.amount_cents),0) AS total, COALESCE(SUM(${PARTNER_SHARE_SQL} + COALESCE(o.platform_fee_cents, 0)), 0)::bigint AS partner_cut FROM orders o WHERE o.product_id = ? AND o.status = 'paid'`,
     p.id,
   ))!;
   const topic = p.topic_id ? await get<{ id: string; name: string; score: number }>("SELECT id, name, score FROM topics WHERE id = ?", p.topic_id) : undefined;
   const assets = (await get<{ n: number }>("SELECT COUNT(*) AS n FROM assets WHERE product_id = ?", p.id))!.n;
   const partner = partners.find((x) => x.id === p.partner_id);
+  const agreement = p.agreement_id ? await get<{ id: string; partner_name: string; split_pct: number }>("SELECT id, partner_name, split_pct FROM agreements WHERE id = ?", p.agreement_id) : undefined;
   const files = (await productFiles(p.id)).map((f) => ({ id: f.id, name: f.name, size: f.size }));
 
   return (
@@ -125,6 +126,11 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
           <div className="field"><label>Problem</label><input type="text" name="problem" defaultValue={p.problem} /></div>
           <div className="field"><label>Promised result</label><input type="text" name="promise" defaultValue={p.promise} /></div>
           <div className="field"><label>Description <span className="hint">(Markdown)</span></label><textarea name="description" defaultValue={p.description} style={{ minHeight: 180 }} /></div>
+          {agreement ? (
+            <div className="field agreement-box"><label>Creator partner</label>
+              <div className="small">Signed split agreement with <strong>{agreement.partner_name}</strong>: {agreement.split_pct}% of each sale&apos;s net amount, paid automatically. <Link href={`/exchange/agreements/${agreement.id}`}>View agreement</Link></div>
+            </div>
+          ) : (
           <div className="field"><label>Creator partner</label>
             <select name="partner_id" defaultValue={p.partner_id ?? ""}>
               <option value="">None</option>
@@ -138,7 +144,9 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
                 )}
               </div>
             )}
+            <div className="hint"><Link href={`/exchange/deals?product=${p.id}${p.partner_id ? `&partner=${p.partner_id}` : ""}#send-agreement`}>Send a split agreement</Link> to pay the partner automatically at each sale.</div>
           </div>
+          )}
           <div className="field row"><input id="sources_appendix" type="checkbox" name="sources_appendix" defaultChecked={p.sources_appendix === 1} /><label htmlFor="sources_appendix" style={{ margin: 0 }}>Add a sources appendix to the buyer PDF <span className="hint">(lists each sourced claim with its link)</span></label></div>
           <button className="btn primary">Save listing</button>
           <hr />
@@ -150,6 +158,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
         <PriceLabCard product={p} error={pricelab} />
         </div>
       </div>
+      {deleteError === "agreement" && <div className="notice error mt-lg">This product has an active split agreement. End the agreement before deleting the product, so both sides keep their sales records.</div>}
       <form action={deleteProduct} className="mt-lg">
         <input type="hidden" name="id" value={p.id} />
         <ConfirmButton message="Delete this product, its content and its sales records?">Delete product</ConfirmButton>

@@ -29,6 +29,7 @@ export type Product = {
   predicted_at: string | null;
   /** Partner's split agreed for this product, locked when the partner was linked. */
   partner_split_pct: number | null;
+  agreement_id: string | null;
 };
 
 export type Section = {
@@ -101,3 +102,9 @@ export async function uniqueSlug(title: string, excludeId?: string): Promise<str
 export function money(cents: number): string {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
 }
+
+/**
+ * A paid order's partner share in SQL (orders aliased "o"): the actual payout when the sale was split under
+ * an agreement, otherwise the split recorded on the order applied to the price (CRM partners paid by hand).
+ */
+export const PARTNER_SHARE_SQL = "COALESCE((SELECT py.amount_cents - py.reversed_cents FROM payouts py WHERE py.order_id = o.id AND py.recipient = 'partner'), ROUND(o.amount_cents * COALESCE(o.partner_split_pct, 0) / 100.0))";

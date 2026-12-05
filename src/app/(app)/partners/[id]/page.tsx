@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { all, get } from "@/lib/db";
 import { PARTNER_STAGES } from "@/lib/constants";
-import { money } from "@/lib/products";
+import { PARTNER_SHARE_SQL, money } from "@/lib/products";
 import { deletePartner, logActivity, setStage, updatePartner } from "@/app/actions/partners";
 import { ConfirmButton } from "@/app/components/ConfirmButton";
 
@@ -25,7 +25,7 @@ export default async function PartnerPage({ params }: { params: Promise<{ id: st
   const revenue = products.reduce((n, x) => n + x.revenue, 0);
   // Owed is summed per order at the split recorded on each sale.
   const owed = (await get<{ n: number }>(
-    "SELECT COALESCE(SUM(ROUND(o.amount_cents * COALESCE(o.partner_split_pct, 0) / 100.0)), 0)::bigint AS n FROM orders o JOIN products pr ON pr.id = o.product_id WHERE o.partner_id = ? AND pr.user_id = ? AND o.status = 'paid'",
+    `SELECT COALESCE(SUM(${PARTNER_SHARE_SQL}), 0)::bigint AS n FROM orders o JOIN products pr ON pr.id = o.product_id WHERE o.partner_id = ? AND pr.user_id = ? AND o.status = 'paid'`,
     p.id, user.id,
   ))?.n ?? 0;
   const brief = new URLSearchParams({ topic: `${p.niche} product for ${p.name}'s audience` }).toString();
@@ -44,7 +44,7 @@ export default async function PartnerPage({ params }: { params: Promise<{ id: st
 
       <div className="grid grid-3">
         <div className="card stat"><div className="stat-label">Revenue from their products</div><div className="stat-value">{money(revenue)}</div></div>
-        <div className="card stat"><div className="stat-label">Owed to partner (at each sale&apos;s split)</div><div className="stat-value">{money(owed)}</div></div>
+        <div className="card stat"><div className="stat-label">Partner&apos;s share (at each sale&apos;s split)</div><div className="stat-value">{money(owed)}</div></div>
         <div className="card stat"><div className="stat-label">Your share</div><div className="stat-value">{money(revenue - owed)}</div></div>
       </div>
 
@@ -55,6 +55,7 @@ export default async function PartnerPage({ params }: { params: Promise<{ id: st
             <div className="row">
               <Link className="btn" href={`/research?${brief}#score`}>Score a product idea</Link>
               <Link className="btn" href="/research">Ideas from creator brief</Link>
+              <Link className="btn" href={`/exchange/deals?partner=${p.id}#send-agreement`}>Send split agreement</Link>
               {products[0] && <Link className="btn" href={`/studio?product=${products[0].id}`}>Write the pitch (Studio)</Link>}
               <Link className="btn primary" href={`/products/new`}>New product for {p.name.split(" ")[0]}</Link>
             </div>

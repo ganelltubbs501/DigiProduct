@@ -1,6 +1,7 @@
 import { runDueFollowups } from "@/lib/followups";
 import { runDueScheduledReviews } from "@/lib/operations";
 import { endDueSmokeTests } from "@/lib/smoke-tests";
+import { runPayoutJobs } from "@/lib/exchange";
 
 export const maxDuration = 300;
 
@@ -19,5 +20,6 @@ export async function GET(req: Request) {
   const smokeTestsEnded = await endDueSmokeTests();
   const followups = await runDueFollowups();
   const reviews = await runDueScheduledReviews();
-  return Response.json({ ...followups, scheduledReviews: reviews, smokeTestsEnded });
+  const payouts = await runPayoutJobs();
+  return Response.json({ ...followups, scheduledReviews: reviews, smokeTestsEnded, payouts });
 }

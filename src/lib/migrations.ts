@@ -278,4 +278,109 @@ CREATE TABLE IF NOT EXISTS section_claims (
 ALTER TABLE products ADD COLUMN IF NOT EXISTS sources_appendix INTEGER NOT NULL DEFAULT 0;
 `,
   },
+  {
+    id: 6,
+    name: "partner_exchange",
+    sql: `
+-- Stripe Connect accounts that receive payouts: a member's (user_id) or an email-link partner's (user_id null).
+CREATE TABLE IF NOT EXISTS connect_accounts (
+  id TEXT PRIMARY KEY,
+  user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  email TEXT NOT NULL,
+  stripe_account_id TEXT UNIQUE,
+  status TEXT NOT NULL DEFAULT 'pending', -- pending | active
+  simulated INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS connect_accounts_user ON connect_accounts (user_id) WHERE user_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS connect_accounts_email ON connect_accounts (lower(email)) WHERE user_id IS NULL;
+
+-- Exchange: published partnership offers and match requests between members.
+CREATE TABLE IF NOT EXISTS exchange_offers (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL, -- creator (has an audience) | product (has a product, wants creators)
+  product_id TEXT REFERENCES products(id) ON DELETE SET NULL,
+  title TEXT NOT NULL,
+  niche TEXT NOT NULL DEFAULT '',
+  audience TEXT NOT NULL DEFAULT '',
+  platforms TEXT NOT NULL DEFAULT '',
+  audience_size INTEGER NOT NULL DEFAULT 0,
+  split_pct INTEGER NOT NULL,
+  details TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'open', -- open | closed
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS exchange_matches (
+  id TEXT PRIMARY KEY,
+  offer_id TEXT NOT NULL REFERENCES exchange_offers(id) ON DELETE CASCADE,
+  from_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  product_id TEXT REFERENCES products(id) ON DELETE SET NULL,
+  message TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'pending', -- pending | accepted | declined | withdrawn
+  created_at TEXT NOT NULL,
+  decided_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS exchange_matches_open ON exchange_matches (offer_id, from_user_id) WHERE status = 'pending';
+
+-- Split agreements: signed by the seller on creation, then by the partner in the app or by email link.
+CREATE TABLE IF NOT EXISTS agreements (
+  id TEXT PRIMARY KEY,
+  seller_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  partner_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  partner_email TEXT NOT NULL,
+  partner_name TEXT NOT NULL,
+  partner_crm_id TEXT REFERENCES partners(id) ON DELETE SET NULL,
+  match_id TEXT REFERENCES exchange_matches(id) ON DELETE SET NULL,
+  split_pct INTEGER NOT NULL,
+  platform_fee_pct REAL NOT NULL,
+  terms TEXT NOT NULL,
+  terms_hash TEXT NOT NULL,
+  token TEXT NOT NULL UNIQUE,
+  status TEXT NOT NULL DEFAULT 'sent', -- sent | active | declined | cancelled | ended
+  seller_signed_name TEXT NOT NULL,
+  seller_signed_at TEXT NOT NULL,
+  partner_signed_name TEXT,
+  partner_signed_at TEXT,
+  partner_signed_ip TEXT,
+  ended_at TEXT,
+  ended_by TEXT,
+  connect_code_hash TEXT,
+  connect_code_expires TEXT,
+  connect_code_tries INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS agreements_one_active ON agreements (product_id) WHERE status = 'active';
+ALTER TABLE products ADD COLUMN IF NOT EXISTS agreement_id TEXT;
+
+-- Money movement per order: the split agreement in force at sale, fees, and one payout row per recipient.
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS agreement_id TEXT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS platform_fee_pct REAL;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS platform_fee_cents INTEGER;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS stripe_fee_cents INTEGER;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS stripe_payment_intent TEXT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS stripe_charge_id TEXT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS refunded_cents INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS settled_at TEXT;
+CREATE TABLE IF NOT EXISTS payouts (
+  id TEXT PRIMARY KEY,
+  order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  agreement_id TEXT,
+  recipient TEXT NOT NULL, -- seller | partner
+  user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  account_id TEXT REFERENCES connect_accounts(id) ON DELETE SET NULL,
+  amount_cents INTEGER NOT NULL,
+  reversed_cents INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL, -- held | sending | paid | simulated | failed | reversed
+  stripe_transfer_id TEXT,
+  error TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (order_id, recipient)
+);
+`,
+  },
 ];

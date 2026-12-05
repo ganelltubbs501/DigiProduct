@@ -37,7 +37,7 @@ export async function createProduct(form: FormData) {
 export async function syncPartnerSplit(form: FormData) {
   const user = await requireUser();
   const p = await ownedProduct(user.id, String(form.get("id")));
-  if (!p) return;
+  if (!p || p.agreement_id) return;
   const partner = await ownedPartnerSplit(user.id, p.partner_id);
   await run("UPDATE products SET partner_split_pct = ? WHERE id = ?", partner?.split_pct ?? null, p.id);
   revalidatePath(`/products/${p.id}`);
@@ -63,7 +63,8 @@ export async function updateProduct(form: FormData) {
   const p = await ownedProduct(user.id, String(form.get("id")));
   if (!p) return;
   const title = field(form, "title", 200) || p.title;
-  const partner = await ownedPartnerSplit(user.id, field(form, "partner_id") || null);
+  // A signed split agreement fixes the partner and rate; only ending the agreement changes them.
+  const partner = p.agreement_id ? { id: p.partner_id!, split_pct: p.partner_split_pct! } : await ownedPartnerSplit(user.id, field(form, "partner_id") || null);
   // Lock the split when a partner is linked (or changed); keep the existing lock otherwise.
   const splitPct = !partner ? null : partner.id === p.partner_id && p.partner_split_pct !== null ? p.partner_split_pct : partner.split_pct;
   await run(
@@ -95,6 +96,7 @@ export async function setPublished(form: FormData) {
 export async function deleteProduct(form: FormData) {
   const user = await requireUser();
   const productId = String(form.get("id"));
+  if (await get("SELECT 1 FROM agreements WHERE product_id = ? AND status = 'active'", productId)) redirect(`/products/${productId}?delete=agreement`);
   const files = await all<{ storage: "blob" | "local"; storage_key: string }>("SELECT storage, storage_key FROM product_files WHERE product_id = ? AND user_id = ?", productId, user.id);
   await run("DELETE FROM products WHERE id = ? AND user_id = ?", productId, user.id);
   await deleteStoredFiles(files);

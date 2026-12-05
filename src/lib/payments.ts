@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import { all, get, run, id, now } from "./db";
 import { appUrl, queueDeliveryEmail } from "./email";
 import type { Product } from "./products";
+import { applyAccountState, applyRefund, feePct, settleOrder, type ConnectAccount } from "./exchange";
 
 /**
  * Checkout and delivery. With STRIPE_SECRET_KEY set, buyers pay through a
@@ -12,9 +13,13 @@ import type { Product } from "./products";
  */
 
 let stripe: Stripe | null = null;
-function getStripe(): Stripe | null {
+export function getStripe(): Stripe | null {
   if (!process.env.STRIPE_SECRET_KEY) return null;
-  if (!stripe) stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
+  if (!stripe) {
+    // STRIPE_API_BASE points the SDK at a local mock for automated tests; leave it unset in production.
+    const base = process.env.STRIPE_API_BASE ? new URL(process.env.STRIPE_API_BASE) : null;
+    stripe = new Stripe(process.env.STRIPE_SECRET_KEY, base ? { host: base.hostname, port: Number(base.port) || undefined, protocol: base.protocol.replace(":", "") as "http" | "https" } : undefined);
+  }
   return stripe;
 }
 
@@ -29,7 +34,11 @@ async function markPaid(where: { id?: string; sessionId?: string }): Promise<voi
   const rows = where.id
     ? await allPaid("UPDATE orders SET status = 'paid', paid_at = ? WHERE id = ? AND status <> 'paid' RETURNING id", now(), where.id)
     : await allPaid("UPDATE orders SET status = 'paid', paid_at = ? WHERE stripe_session_id = ? AND status <> 'paid' RETURNING id", now(), where.sessionId!);
-  for (const r of rows) await queueDeliveryEmail(r.id);
+  for (const r of rows) {
+    await queueDeliveryEmail(r.id);
+    // Split and pay out. A failure here never blocks delivery; the daily job retries.
+    await settleOrder(r.id).catch((err) => console.error("settle failed", r.id, err));
+  }
 }
 
 function allPaid(sql: string, ...params: string[]): Promise<{ id: string }[]> {
@@ -80,11 +89,12 @@ export async function startCheckout(
       : undefined);
   const insert = (status: "paid" | "pending", testMode: 0 | 1) =>
     run(
-      `INSERT INTO orders (id, product_id, buyer_email, amount_cents, status, download_token, test_mode, created_at, partner_id, partner_split_pct, ref, channel_id, price_test_id, price_arm, visitor)
-       VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO orders (id, product_id, buyer_email, amount_cents, status, download_token, test_mode, created_at, partner_id, partner_split_pct, ref, channel_id, price_test_id, price_arm, visitor, agreement_id, platform_fee_pct)
+       VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       orderId, product.id, buyerEmail, product.price_cents, token, testMode, now(),
       product.partner_id, product.partner_id ? product.partner_split_pct ?? 0 : null, refCode, channel?.id ?? null,
       extra.priceTest?.id ?? null, extra.priceTest?.arm ?? null, extra.visitor ?? null,
+      product.partner_id ? product.agreement_id ?? null : null, feePct(),
     ).then(() => (status === "paid" ? markPaid({ id: orderId }) : undefined));
 
   if (!s) {
@@ -107,6 +117,8 @@ export async function startCheckout(
         },
       },
     ],
+    // Funds land on the platform account; each side's share is transferred at settlement (same transfer group).
+    payment_intent_data: { transfer_group: orderId, metadata: { order_id: orderId } },
     success_url: `${baseUrl()}/api/checkout/confirm?session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${baseUrl()}/p/${product.slug}?cancelled=1`,
   });
@@ -135,9 +147,18 @@ export async function handleWebhook(rawBody: string, signature: string | null): 
   const secret = process.env.STRIPE_WEBHOOK_SECRET;
   if (!s || !secret || !signature) throw new Error("Webhook not configured");
   const event = s.webhooks.constructEvent(rawBody, signature, secret);
-  if (event.type === "checkout.session.completed") {
+  if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") {
     const session = event.data.object as Stripe.Checkout.Session;
     if (session.payment_status === "paid") await markPaid({ sessionId: session.id });
+  } else if (event.type === "charge.refunded") {
+    const charge = event.data.object as Stripe.Charge;
+    const pi = typeof charge.payment_intent === "string" ? charge.payment_intent : charge.payment_intent?.id ?? null;
+    await applyRefund({ chargeId: charge.id, paymentIntentId: pi }, charge.amount_refunded);
+  } else if (event.type === "account.updated") {
+    // Connect event: a connected account finished onboarding or changed state.
+    const a = event.data.object as Stripe.Account;
+    const acct = await get<ConnectAccount>("SELECT * FROM connect_accounts WHERE stripe_account_id = ?", a.id);
+    if (acct) await applyAccountState(acct, a);
   }
 }
 
