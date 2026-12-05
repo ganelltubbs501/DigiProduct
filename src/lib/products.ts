@@ -30,6 +30,8 @@ export type Product = {
   /** Partner's split agreed for this product, locked when the partner was linked. */
   partner_split_pct: number | null;
   agreement_id: string | null;
+  version: number;
+  update_mode: "all" | "living";
 };
 
 export type Section = {

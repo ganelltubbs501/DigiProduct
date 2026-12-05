@@ -60,6 +60,7 @@ export default async function StorePage({ params, searchParams }: Props) {
             <div className="stat-value" data-price={price.priceCents}>{money(price.priceCents)}</div>
             {!paymentsLive() && <span className="badge warn">Test mode: no real payment</span>}
           </div>
+          <p className="small muted update-terms" style={{ margin: "6px 0 0" }}>{product.update_mode === "living" ? "Includes 1 year of updates" : "Includes all future updates"}{product.version > 1 ? ` · version ${product.version}` : ""}</p>
           {sp.error === "email" && <div className="notice error mt">Enter a valid email address.</div>}
           {sp.cancelled && <div className="notice info mt">Checkout cancelled. You can try again any time.</div>}
           <form action={buy} className="row mt">

@@ -7,14 +7,16 @@ import { productFiles } from "@/lib/storage";
 import { formatBytes } from "@/lib/files";
 import { stopFollowups, submitReview } from "@/app/actions/reviews";
 import type { BuyerReview } from "@/lib/reviews";
+import { buyerView, recordUpdateView } from "@/lib/versions";
+import { stopUpdateEmails } from "@/app/actions/versions";
 
 export const metadata = { title: "Your purchase", robots: { index: false } };
 
-type Props = { params: Promise<{ token: string }>; searchParams: Promise<{ new?: string; stop?: string; stopped?: string; review?: string }> };
+type Props = { params: Promise<{ token: string }>; searchParams: Promise<{ new?: string; stop?: string; stopped?: string; review?: string; stopupdates?: string; updatesstopped?: string }> };
 
 export default async function DownloadPage({ params, searchParams }: Props) {
   const { token } = await params;
-  const { new: isNew, stop, stopped, review: reviewState } = await searchParams;
+  const { new: isNew, stop, stopped, review: reviewState, stopupdates, updatesstopped } = await searchParams;
   const order = await orderByToken(token);
   if (!order) notFound();
   const product = await get<Product>("SELECT * FROM products WHERE id = ?", order.product_id);
@@ -29,8 +31,17 @@ export default async function DownloadPage({ params, searchParams }: Props) {
     );
   }
 
-  const sections = await productSections(product.id);
-  const files = await productFiles(product.id);
+  // Living Products: the buyer sees the version they're entitled to, not the seller's working draft.
+  const view = await buyerView(order);
+  await recordUpdateView(order.id, view);
+  const live = await productSections(product.id);
+  const sections = view.snapshot
+    ? view.snapshot.sections.map((x, i) => ({ id: `v${i}`, position: i + 1, title: x.title, content: x.content }))
+    : live;
+  const allFiles = await productFiles(product.id);
+  const files = view.snapshot ? allFiles.filter((f) => view.snapshot!.files.some((x) => x.id === f.id)) : allFiles;
+  const title = view.snapshot?.title || product.title;
+  const tagline = view.snapshot ? view.snapshot.tagline : product.tagline;
   const hasWritten = sections.some((s) => s.content.trim());
   const myReview = await get<BuyerReview>("SELECT * FROM buyer_reviews WHERE order_id = ?", order.id);
   const optedOut = Boolean((await get<{ followups_optout: number }>("SELECT followups_optout FROM orders WHERE id = ?", order.id))?.followups_optout);
@@ -45,8 +56,15 @@ export default async function DownloadPage({ params, searchParams }: Props) {
           Stop follow-up emails (check-ins and review requests) about this purchase? <button className="btn small">Stop them</button>
         </form>
       )}
+      {updatesstopped && <div className="notice info">Done. You won&apos;t get update emails for this product. Updates still appear on this page.</div>}
+      {stopupdates && !updatesstopped && !order.updates_optout && (
+        <form action={stopUpdateEmails} className="notice">
+          <input type="hidden" name="token" value={token} />
+          Stop emails when this product is updated? <button className="btn small">Stop update emails</button>
+        </form>
+      )}
       <div className="spread">
-        <h1 style={{ margin: 0 }}>{product.title}</h1>
+        <h1 style={{ margin: 0 }}>{title}</h1>
         {hasWritten && (
           <div className="row" style={{ gap: 8 }}>
             <a className="btn primary" href={`/api/download/${token}`}>Download PDF</a>
@@ -54,7 +72,28 @@ export default async function DownloadPage({ params, searchParams }: Props) {
           </div>
         )}
       </div>
-      <p className="muted">{product.tagline}</p>
+      <p className="muted">{tagline}</p>
+      {view.versions.length > 0 && (
+        <p className="small buyer-version">
+          <span className="badge">Version {view.entitled}</span>{" "}
+          {view.entitledVersion && <span className="muted">updated {new Date(view.entitledVersion.created_at).toLocaleDateString()} · </span>}
+          <span className="muted">{order.updates_until ? (view.active ? `Updates included until ${new Date(order.updates_until).toLocaleDateString()}` : "Your year of updates has ended") : "All future updates included"}</span>
+        </p>
+      )}
+      {!view.active && view.latest > view.entitled && (
+        <div className="notice updates-ended">Your year of updates ended on {new Date(order.updates_until!).toLocaleDateString()}. You keep version {view.entitled} for good; the product is now on version {view.latest}.</div>
+      )}
+      {view.whatsNew.length > 0 && (
+        <div className="card mt" id="whats-new">
+          <h2>What&apos;s new since you bought it</h2>
+          {view.whatsNew.map((v) => (
+            <div key={v.id} className="changelog-entry" style={{ marginBottom: 10 }}>
+              <strong>Version {v.version}</strong> <span className="small muted">{new Date(v.created_at).toLocaleDateString()}</span>
+              <div className="small" style={{ whiteSpace: "pre-wrap" }}>{v.changelog}</div>
+            </div>
+          ))}
+        </div>
+      )}
       {files.length > 0 && (
         <div className="card mt">
           <h2>Files</h2>

@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import { all, get, run, id, now } from "./db";
 import { appUrl, queueDeliveryEmail } from "./email";
 import type { Product } from "./products";
+import { updatesUntil } from "./versions-math";
 import { applyAccountState, applyRefund, feePct, settleOrder, type ConnectAccount } from "./exchange";
 
 /**
@@ -60,6 +61,9 @@ export type Order = {
   channel_id: string | null;
   ref: string | null;
   paid_at: string | null;
+  version_at_purchase: number;
+  updates_until: string | null;
+  updates_optout: number;
 };
 
 /** Cleans a ?ref= value from a store link: short, URL-safe characters only. */
@@ -89,12 +93,13 @@ export async function startCheckout(
       : undefined);
   const insert = (status: "paid" | "pending", testMode: 0 | 1) =>
     run(
-      `INSERT INTO orders (id, product_id, buyer_email, amount_cents, status, download_token, test_mode, created_at, partner_id, partner_split_pct, ref, channel_id, price_test_id, price_arm, visitor, agreement_id, platform_fee_pct)
-       VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO orders (id, product_id, buyer_email, amount_cents, status, download_token, test_mode, created_at, partner_id, partner_split_pct, ref, channel_id, price_test_id, price_arm, visitor, agreement_id, platform_fee_pct, version_at_purchase, updates_until)
+       VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       orderId, product.id, buyerEmail, product.price_cents, token, testMode, now(),
       product.partner_id, product.partner_id ? product.partner_split_pct ?? 0 : null, refCode, channel?.id ?? null,
       extra.priceTest?.id ?? null, extra.priceTest?.arm ?? null, extra.visitor ?? null,
       product.partner_id ? product.agreement_id ?? null : null, feePct(),
+      product.version ?? 1, updatesUntil(product.update_mode, new Date()),
     ).then(() => (status === "paid" ? markPaid({ id: orderId }) : undefined));
 
   if (!s) {

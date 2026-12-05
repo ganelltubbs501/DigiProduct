@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { AIError } from "@/lib/ai";
 import { all, get, id, now, run } from "@/lib/db";
+import { ensureFirstVersion } from "@/lib/versions";
 import { deleteStoredFiles } from "@/lib/storage";
 import { ownedProduct, uniqueSlug } from "@/lib/products";
 import { createProductFor, outlineFor } from "@/lib/operations";
@@ -88,7 +89,11 @@ export async function setPublished(form: FormData) {
   const p = await ownedProduct(user.id, String(form.get("id")));
   if (!p) return;
   if (p.status === "published") await run("UPDATE products SET status = 'draft' WHERE id = ?", p.id);
-  else await run("UPDATE products SET status = 'published', published_at = COALESCE(published_at, ?) WHERE id = ?", now(), p.id);
+  else {
+    await run("UPDATE products SET status = 'published', published_at = COALESCE(published_at, ?) WHERE id = ?", now(), p.id);
+    // First publish saves version 1: what buyers get until the seller publishes an update.
+    await ensureFirstVersion(p.id);
+  }
   revalidatePath(`/products/${p.id}`);
   revalidatePath("/products");
 }

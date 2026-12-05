@@ -3,6 +3,7 @@ import { runDueScheduledReviews } from "@/lib/operations";
 import { endDueSmokeTests } from "@/lib/smoke-tests";
 import { runPayoutJobs } from "@/lib/exchange";
 import { runSeasonJobs } from "@/lib/seasons";
+import { sendPendingUpdateEmails } from "@/lib/versions";
 
 export const maxDuration = 300;
 
@@ -23,5 +24,6 @@ export async function GET(req: Request) {
   const reviews = await runDueScheduledReviews();
   const payouts = await runPayoutJobs();
   const seasons = await runSeasonJobs();
-  return Response.json({ ...followups, scheduledReviews: reviews, smokeTestsEnded, payouts, seasons });
+  const updateEmails = await sendPendingUpdateEmails(1000);
+  return Response.json({ ...followups, scheduledReviews: reviews, smokeTestsEnded, payouts, seasons, updateEmails });
 }

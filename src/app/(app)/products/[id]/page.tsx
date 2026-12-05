@@ -11,13 +11,14 @@ import { Cover } from "@/app/components/Cover";
 import { ConfirmButton } from "@/app/components/ConfirmButton";
 import { FileManager } from "@/app/components/FileManager";
 import { PriceLabCard } from "@/app/components/PriceLabCard";
+import { VersionsCard } from "@/app/components/VersionsCard";
 import { ClaimsPanel } from "@/app/components/ClaimsPanel";
 import { contentHash, productClaims } from "@/lib/claims";
 import { blobAccess, maxUploadBytes, productFiles, storageMode } from "@/lib/storage";
 
-export default async function ProductPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ pricelab?: string; delete?: string }> }) {
+export default async function ProductPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ pricelab?: string; delete?: string; update?: string; v?: string }> }) {
   const { id } = await params;
-  const { pricelab, delete: deleteError } = await searchParams;
+  const { pricelab, delete: deleteError, update, v: updateVersion } = await searchParams;
   const user = await requireUser();
   const p = await ownedProduct(user.id, id);
   if (!p) notFound();
@@ -155,6 +156,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
             <Link className="btn small" href={`/review?product=${p.id}`}>Launch review</Link>
           </div>
         </form>
+        <VersionsCard product={p} flash={update} flashVersion={updateVersion} />
         <PriceLabCard product={p} error={pricelab} />
         </div>
       </div>

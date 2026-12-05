@@ -437,4 +437,57 @@ CREATE TABLE IF NOT EXISTS pod_digests (
 );
 `,
   },
+  {
+    id: 8,
+    name: "living_products",
+    sql: `
+-- Living Products: buyers get published versions; sellers edit freely and publish updates.
+ALTER TABLE products ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS update_mode TEXT NOT NULL DEFAULT 'all'; -- all | living (1 year of updates)
+CREATE TABLE IF NOT EXISTS product_versions (
+  id TEXT PRIMARY KEY,
+  product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  version INTEGER NOT NULL,
+  changelog TEXT NOT NULL DEFAULT '',
+  snapshot_json TEXT NOT NULL,
+  emailed INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  UNIQUE (product_id, version)
+);
+-- Every existing product's current content becomes its version 1, so buyers see no change on deploy.
+INSERT INTO product_versions (id, product_id, version, changelog, snapshot_json, created_at)
+SELECT md5(random()::text || p.id), p.id, 1, 'First version', json_build_object(
+  'title', p.title, 'tagline', p.tagline,
+  'sections', COALESCE((SELECT json_agg(json_build_object('title', s.title, 'content', s.content) ORDER BY s.position) FROM sections s WHERE s.product_id = p.id), '[]'::json),
+  'files', COALESCE((SELECT json_agg(json_build_object('id', f.id, 'name', f.name, 'size', f.size) ORDER BY f.position, f.created_at) FROM product_files f WHERE f.product_id = p.id), '[]'::json)
+)::text, COALESCE(p.published_at, p.created_at)
+FROM products p
+ON CONFLICT (product_id, version) DO NOTHING;
+
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS version_at_purchase INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS updates_until TEXT; -- null = updates for life
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS updates_optout INTEGER NOT NULL DEFAULT 0;
+
+-- One update email per buyer per version, with its own link token for the click report.
+CREATE TABLE IF NOT EXISTS update_notices (
+  id TEXT PRIMARY KEY,
+  version_id TEXT NOT NULL REFERENCES product_versions(id) ON DELETE CASCADE,
+  order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  token TEXT NOT NULL UNIQUE,
+  status TEXT NOT NULL DEFAULT 'pending', -- pending | sending | sent | skipped | failed
+  error TEXT,
+  clicked_at TEXT,
+  created_at TEXT NOT NULL,
+  sent_at TEXT,
+  UNIQUE (version_id, order_id)
+);
+-- Buyer page visits after an update (first visit per buyer per version).
+CREATE TABLE IF NOT EXISTS update_views (
+  version_id TEXT NOT NULL REFERENCES product_versions(id) ON DELETE CASCADE,
+  order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (version_id, order_id)
+);
+`,
+  },
 ];
