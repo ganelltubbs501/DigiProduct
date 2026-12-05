@@ -2,8 +2,9 @@
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { AIError } from "@/lib/ai";
-import { id, now, run } from "@/lib/db";
-import { findAudiences, type FinderResult } from "@/lib/distribution";
+import { now, run } from "@/lib/db";
+import { findAudiencesFor, insertChannel } from "@/lib/operations";
+import type { FinderResult } from "@/lib/distribution";
 import { ownedProduct } from "@/lib/products";
 
 import { CHANNEL_STATUSES } from "@/lib/constants";
@@ -16,16 +17,7 @@ export async function runFinder(_: FinderState, form: FormData): Promise<FinderS
   const p = await ownedProduct(user.id, String(form.get("product_id")));
   if (!p) return { error: "Pick a product first." };
   try {
-    const result = await findAudiences(p);
-    for (const c of result.channels) {
-      await run(
-        "INSERT INTO channels (id, user_id, product_id, name, platform, url, est_audience, fit_notes, angle, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'idea', ?)",
-        id(), user.id, p.id, c.name, c.platform, c.url, Math.max(0, Math.round(c.est_audience)), c.why_buyers_are_here, c.angle, now(),
-      );
-    }
-    // Keep the search's sources, queries and creator types (the channels above are stored separately).
-    const { channels: _channels, ...summary } = result;
-    await run("INSERT INTO finder_runs (id, user_id, product_id, result_json, created_at) VALUES (?, ?, ?, ?, ?)", id(), user.id, p.id, JSON.stringify(summary), now());
+    const { channelCount: _n, ...summary } = await findAudiencesFor(user.id, p.id);
     revalidatePath("/distribution");
     return { result: { ...summary, created_at: now() } };
   } catch (err) {
@@ -38,10 +30,7 @@ export async function addChannel(form: FormData) {
   const p = await ownedProduct(user.id, String(form.get("product_id")));
   const name = String(form.get("name") ?? "").trim();
   if (!p || !name) return;
-  await run(
-    "INSERT INTO channels (id, user_id, product_id, name, platform, url, est_audience, fit_notes, angle, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, '', '', 'researching', ?)",
-    id(), user.id, p.id, name, String(form.get("platform") ?? ""), String(form.get("url") ?? ""), Math.max(0, Number(form.get("est_audience") || 0)), now(),
-  );
+  await insertChannel(user.id, p.id, { name, platform: String(form.get("platform") ?? ""), url: String(form.get("url") ?? ""), est_audience: Number(form.get("est_audience") || 0), status: "researching" });
   revalidatePath("/distribution");
 }
 

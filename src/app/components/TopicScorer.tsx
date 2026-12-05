@@ -2,6 +2,9 @@
 import { useActionState, useState, useTransition } from "react";
 import { scoreNewTopic, saveTopicSignals, deleteTopic, type ScoreState } from "@/app/actions/research";
 import { createProduct } from "@/app/actions/products";
+import { startSmokeTest, type SmokeCreateState } from "@/app/actions/smoke";
+import { blendIntent, MIN_VISITORS, scoreWithSmoke, type SmokeSignal } from "@/lib/smoke";
+import Link from "next/link";
 import { SIGNALS, scoreTopic, weakestSignal, type Signals } from "@/lib/scoring";
 import type { SignalEstimate } from "@/lib/research";
 
@@ -22,12 +25,26 @@ export function NewTopicForm({ initialTopic }: { initialTopic: string }) {
 }
 
 type TopicRow = { id: string; name: string; signals: Signals; estimate: SignalEstimate | null };
+export type TopicSmoke = { signal: SmokeSignal | null; latest: { id: string; status: string } };
 
-export function TopicCard({ topic }: { topic: TopicRow }) {
+function SmokeButton({ topicId }: { topicId: string }) {
+  const [state, action, pending] = useActionState<SmokeCreateState, FormData>(startSmokeTest, undefined);
+  return (
+    <form action={action}>
+      <input type="hidden" name="topic_id" value={topicId} />
+      <button className="btn small" disabled={pending}>{pending ? "Writing the waitlist page… (about a minute)" : "Run a smoke test"}</button>
+      {state?.error && <span className="small" style={{ color: "var(--bad, #b42318)" }}> {state.error}</span>}
+    </form>
+  );
+}
+
+export function TopicCard({ topic, smoke }: { topic: TopicRow; smoke?: TopicSmoke | null }) {
   const [signals, setSignals] = useState<Signals>(topic.signals);
   const [saving, startSaving] = useTransition();
   const [dirty, setDirty] = useState(false);
-  const { score, breakdown, verdict } = scoreTopic(signals);
+  const { score, breakdown, verdict } = scoreWithSmoke(signals, smoke?.signal ?? null);
+  const estimateOnly = scoreTopic(signals).score;
+  const s = smoke?.signal ?? null;
   const weakest = weakestSignal(breakdown);
   const reasoning = new Map(topic.estimate?.estimates.map((e) => [e.key, e]) ?? []);
 
@@ -60,6 +77,17 @@ export function TopicCard({ topic }: { topic: TopicRow }) {
           );
         })}
       </div>
+
+      {smoke && (
+        <div className="notice mt small smoke-result">
+          <strong>Measured demand (smoke test):</strong>{" "}
+          {s && s.visitors > 0 ? `${s.signups} of ${s.visitors} visitors joined the waitlist (${(s.rate * 100).toFixed(1)}%). ` : "No visitors yet. "}
+          {s?.weight
+            ? `That reads as ${s.measured}/10 intent; blended with the estimate (${signals.intent}/10 → ${blendIntent(signals.intent, s)}/10), the score is ${score} vs ${estimateOnly} from estimates alone.`
+            : `It starts moving the score at ${MIN_VISITORS} visitors.`}{" "}
+          <Link href={`/smoke/${smoke.latest.id}`}>{smoke.latest.status === "draft" ? "Finish and launch the page" : "Open the smoke test"}</Link>
+        </div>
+      )}
 
       {topic.estimate && (
         <div className="small mt">
@@ -106,6 +134,7 @@ export function TopicCard({ topic }: { topic: TopicRow }) {
           <input type="hidden" name="promise" value="" />
           <button className="btn small primary">Build a product</button>
         </form>
+        {!smoke && <SmokeButton topicId={topic.id} />}
         <form action={deleteTopic}><input type="hidden" name="id" value={topic.id} /><button className="btn small danger">Delete</button></form>
       </div>
     </div>

@@ -134,4 +134,78 @@ CREATE TABLE IF NOT EXISTS buyer_reviews (
 CREATE INDEX IF NOT EXISTS buyer_reviews_product ON buyer_reviews (product_id, status);
 `,
   },
+  {
+    id: 4,
+    name: "operator_coach_and_smoke_tests",
+    sql: `
+-- Operator Coach: actions the coach proposes; each runs only after the user confirms it.
+CREATE TABLE IF NOT EXISTS coach_actions (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  tool TEXT NOT NULL,
+  input_json TEXT NOT NULL,
+  summary TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'proposed', -- proposed | running | done | failed | cancelled
+  result_json TEXT,
+  error TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS coach_actions_user ON coach_actions (user_id, created_at);
+
+-- Tracked links: every Audience Finder channel gets a code (?ref=<code>), and orders record the channel.
+ALTER TABLE channels ADD COLUMN IF NOT EXISTS ref_code TEXT;
+UPDATE channels SET ref_code = 'c' || substr(md5(id), 1, 9) WHERE ref_code IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS channels_ref_code ON channels (ref_code);
+
+-- Launch Reviews scheduled for a later date (run by the daily cron).
+CREATE TABLE IF NOT EXISTS scheduled_reviews (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  run_at TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending', -- pending | done | failed | cancelled
+  review_id TEXT,
+  error TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS scheduled_reviews_due ON scheduled_reviews (status, run_at);
+
+-- Smoke tests: a waitlist page for a scored topic, before the product exists.
+CREATE TABLE IF NOT EXISTS smoke_tests (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  topic_id TEXT NOT NULL REFERENCES topics(id) ON DELETE CASCADE,
+  slug TEXT NOT NULL UNIQUE,
+  title TEXT NOT NULL,
+  headline TEXT NOT NULL DEFAULT '',
+  subheadline TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL DEFAULT '',
+  price_cents INTEGER NOT NULL DEFAULT 0,
+  mode TEXT NOT NULL DEFAULT 'waitlist', -- waitlist now; deposit once Stripe is live
+  status TEXT NOT NULL DEFAULT 'draft', -- draft | live | ended
+  window_days INTEGER NOT NULL DEFAULT 14,
+  launched_at TEXT,
+  ends_at TEXT,
+  ended_at TEXT,
+  notified_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS smoke_tests_topic ON smoke_tests (topic_id);
+CREATE TABLE IF NOT EXISTS smoke_signups (
+  id TEXT PRIMARY KEY,
+  test_id TEXT NOT NULL REFERENCES smoke_tests(id) ON DELETE CASCADE,
+  email TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS smoke_signups_email ON smoke_signups (test_id, lower(email));
+CREATE TABLE IF NOT EXISTS smoke_visits (
+  test_id TEXT NOT NULL REFERENCES smoke_tests(id) ON DELETE CASCADE,
+  visitor TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (test_id, visitor)
+);
+`,
+  },
 ];

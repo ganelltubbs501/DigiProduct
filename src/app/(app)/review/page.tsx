@@ -5,6 +5,7 @@ import type { LaunchReview } from "@/lib/review";
 import { daysSince } from "@/lib/progress";
 import { ProductPicker } from "@/app/components/ProductPicker";
 import { ReviewButton } from "@/app/components/ReviewButton";
+import { cancelScheduledReview, scheduleReview } from "@/app/actions/review";
 
 export const metadata = { title: "Launch Review" };
 
@@ -18,6 +19,10 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
   const selected = products.find((p) => p.id === product) ?? products[0];
   if (!selected) return (<><h1>Launch Review</h1><div className="card"><p>Create a product first.</p><Link className="btn primary" href="/products/new">New product</Link></div></>);
   const reviews = await all<{ id: string; report_json: string; created_at: string }>("SELECT * FROM reviews WHERE product_id = ? ORDER BY created_at DESC", selected.id);
+  const scheduled = await all<{ id: string; run_at: string; status: string; error: string | null }>(
+    "SELECT id, run_at, status, error FROM scheduled_reviews WHERE product_id = ? AND user_id = ? AND (status IN ('pending', 'running', 'failed') OR run_at > ?) ORDER BY run_at",
+    selected.id, user.id, new Date(Date.now() - 7 * 86400_000).toISOString(),
+  );
   const days = daysSince(selected.published_at);
   const flagged = selected.published_at && days >= 60 && selected.orders === 0;
 
@@ -31,6 +36,23 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
       <div className="card spread">
         <div className="small muted">{selected.published_at ? `Live ${days} days · ${selected.orders} sales` : "Not published yet"}</div>
         <ReviewButton productId={selected.id} />
+      </div>
+      <div className="card mt" id="scheduled">
+        <h2>Scheduled reviews</h2>
+        <p className="small muted">A scheduled review runs automatically on its date (checked once a day) and appears below.</p>
+        {scheduled.filter((s) => s.status !== "cancelled").map((s) => (
+          <div key={s.id} className="spread small" style={{ padding: "4px 0" }}>
+            <span>{new Date(s.run_at).toDateString()} · <span className={`badge ${s.status === "failed" ? "bad" : s.status === "done" ? "good" : "warn"}`}>{s.status === "pending" ? "scheduled" : s.status}</span>{s.error && <span className="muted"> {s.error}</span>}</span>
+            {s.status === "pending" && <form action={cancelScheduledReview}><input type="hidden" name="id" value={s.id} /><button className="btn small">Cancel</button></form>}
+          </div>
+        ))}
+        <form action={scheduleReview} className="row mt">
+          <input type="hidden" name="product_id" value={selected.id} />
+          <label className="small" htmlFor="sched-days">Run a review in</label>
+          <input id="sched-days" type="number" name="days" min={1} max={90} defaultValue={14} style={{ width: 70 }} />
+          <span className="small">days</span>
+          <button className="btn small">Schedule</button>
+        </form>
       </div>
       {reviews.map((r, i) => {
         const rep = parseJSON<LaunchReview | null>(r.report_json, null);

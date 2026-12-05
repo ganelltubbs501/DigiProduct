@@ -9,7 +9,7 @@ import { productFiles } from "./storage";
  * recorded in the outbox as "skipped" so the seller can see what would have gone out.
  */
 
-export type EmailKind = "delivery" | "recovery" | "test" | "checkin" | "review_request";
+export type EmailKind = "delivery" | "recovery" | "test" | "checkin" | "review_request" | "waitlist_confirm" | "waitlist_launch";
 export type EmailRow = {
   id: string;
   user_id: string;

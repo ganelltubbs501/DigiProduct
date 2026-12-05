@@ -1,9 +1,12 @@
 import { runDueFollowups } from "@/lib/followups";
+import { runDueScheduledReviews } from "@/lib/operations";
+import { endDueSmokeTests } from "@/lib/smoke-tests";
 
 export const maxDuration = 300;
 
 /**
- * Daily follow-up run, called by Vercel Cron (see vercel.json). Vercel sends
+ * Daily jobs: buyer follow-ups, scheduled Launch Reviews and ending smoke tests whose window has closed.
+ * Called by Vercel Cron (see vercel.json). Vercel sends
  * "Authorization: Bearer $CRON_SECRET"; without CRON_SECRET set, the route only
  * runs outside Vercel (local development).
  */
@@ -13,6 +16,8 @@ export async function GET(req: Request) {
   if (secret ? auth !== `Bearer ${secret}` : Boolean(process.env.VERCEL)) {
     return new Response("Unauthorized", { status: 401 });
   }
-  const result = await runDueFollowups();
-  return Response.json(result);
+  const smokeTestsEnded = await endDueSmokeTests();
+  const followups = await runDueFollowups();
+  const reviews = await runDueScheduledReviews();
+  return Response.json({ ...followups, scheduledReviews: reviews, smokeTestsEnded });
 }

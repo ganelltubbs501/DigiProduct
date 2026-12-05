@@ -3,7 +3,8 @@ import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { AIError } from "@/lib/ai";
 import { get, id, now, run } from "@/lib/db";
-import { estimateSignals, estimatesToSignals, ideasFromBrief, ideasFromSkills, type IdeasResult } from "@/lib/research";
+import { ideasFromBrief, ideasFromSkills, type IdeasResult } from "@/lib/research";
+import { scoreTopicFor } from "@/lib/operations";
 import { clampSignal, scoreTopic, type Signals } from "@/lib/scoring";
 
 export type IdeasState = { result?: IdeasResult; ideaSetId?: string; error?: string } | undefined;
@@ -42,13 +43,7 @@ export async function scoreNewTopic(_: ScoreState, form: FormData): Promise<Scor
   const context = String(form.get("context") ?? "").trim();
   if (!topic) return { error: "Enter a topic." };
   try {
-    const est = await estimateSignals(topic, context || user.skills);
-    const signals = estimatesToSignals(est);
-    const { score, breakdown } = scoreTopic(signals);
-    await run(
-      "INSERT INTO topics (id, user_id, name, signals_json, score, breakdown_json, rationale, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-      id(), user.id, topic, JSON.stringify(signals), score, JSON.stringify(breakdown), JSON.stringify(est), now(),
-    );
+    await scoreTopicFor(user, topic, context);
     revalidatePath("/research");
     return { ok: true };
   } catch (err) {

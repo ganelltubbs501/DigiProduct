@@ -78,6 +78,38 @@ export async function generateObject<S extends z.ZodType>(opts: {
 
 export type ChatTurn = { role: "user" | "assistant"; content: string };
 
+/** A tool the model may call. Calls are returned to the caller, never executed here. */
+export type ToolDef = { name: string; description: string; input_schema: Record<string, unknown> };
+export type ToolCall = { name: string; input: unknown };
+
+/** Non-streaming text generation (for background work such as Coach actions). Throws AIError on failure. */
+export async function generateText(opts: { system: string; messages: ChatTurn[]; effort?: Effort; maxTokens?: number; demo: () => string }): Promise<string> {
+  if (!aiEnabled()) return opts.demo();
+  try {
+    // Streamed under the hood: long outputs aren't allowed as plain requests.
+    const stream = getClient().beta.messages.stream({
+      model: MODEL,
+      max_tokens: opts.maxTokens ?? 64000,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      system: [
+        { type: "text", text: HOUSE_STYLE },
+        { type: "text", text: opts.system },
+      ],
+      output_config: { effort: opts.effort ?? "medium" },
+      messages: opts.messages,
+    });
+    const final = await stream.finalMessage();
+    if (final.stop_reason === "refusal") throw new AIError("Claude declined this request. Try rephrasing it.");
+    const text = final.content.map((b) => (b.type === "text" ? b.text : "")).join("").trim();
+    if (!text) throw new AIError("Claude returned an empty response.");
+    return text;
+  } catch (err) {
+    if (err instanceof AIError) throw err;
+    throw new AIError(describeError(err));
+  }
+}
+
 /**
  * Streams plain text back as a web ReadableStream. `onDone` receives the full
  * text so callers can persist it.
@@ -88,7 +120,11 @@ export function streamText(opts: {
   effort?: Effort;
   maxTokens?: number;
   demo: () => string;
-  onDone?: (text: string) => void | Promise<void>;
+  /** Tools the model may call; their calls are handed to onDone, not executed. */
+  tools?: ToolDef[];
+  /** Demo-mode tool calls (no API key). */
+  demoTools?: () => ToolCall[];
+  onDone?: (text: string, toolCalls: ToolCall[]) => void | Promise<void>;
 }): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
 
@@ -105,7 +141,7 @@ export function streamText(opts: {
           }
           await new Promise((r) => setTimeout(r, 15));
         }
-        await opts.onDone?.(text);
+        await opts.onDone?.(text, opts.demoTools?.() ?? []);
         try {
           controller.close();
         } catch {
@@ -137,6 +173,7 @@ export function streamText(opts: {
             { type: "text", text: opts.system },
           ],
           output_config: { effort: opts.effort ?? "medium" },
+          ...(opts.tools?.length ? { tools: opts.tools as Anthropic.Beta.Messages.BetaTool[] } : {}),
           messages: opts.messages,
         });
         for await (const event of stream) {
@@ -151,7 +188,8 @@ export function streamText(opts: {
           full += note;
           push(note);
         }
-        await opts.onDone?.(full);
+        const toolCalls = final.content.flatMap((b) => (b.type === "tool_use" ? [{ name: b.name, input: b.input }] : []));
+        await opts.onDone?.(full, toolCalls);
       } catch (err) {
         push(`\n\n[Error: ${describeError(err)}]`);
       } finally {
