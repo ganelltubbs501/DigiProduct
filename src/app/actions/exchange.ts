@@ -131,7 +131,10 @@ export async function sendAgreement(form: FormData) {
   // A match must be one this member is part of.
   const matchId = field(form, "match_id") || null;
   if (matchId && !(await get("SELECT 1 FROM exchange_matches m JOIN exchange_offers o ON o.id = m.offer_id WHERE m.id = ? AND m.status = 'accepted' AND (o.user_id = ? OR m.from_user_id = ?)", matchId, user.id, user.id))) return fail("product");
-  const a = await createAgreement({ seller: user, product, partnerEmail: email, partnerName: name, splitPct: split, signedName: signed, crmId, matchId });
+  // Keep the date the seller saw in the preview (today or yesterday in UTC, so a sign-off across midnight still matches).
+  const shown = field(form, "terms_date", 10);
+  const ok = [0, 1].map((d) => new Date(Date.now() - d * 86400_000).toISOString().slice(0, 10));
+  const a = await createAgreement({ seller: user, product, partnerEmail: email, partnerName: name, splitPct: split, signedName: signed, crmId, matchId, date: ok.includes(shown) ? shown : undefined });
   const link = agreementLink(a);
   after(() =>
     sendEmail({

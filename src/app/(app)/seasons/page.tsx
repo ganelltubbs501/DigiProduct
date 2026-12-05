@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { after } from "next/server";
 import { requireUser } from "@/lib/auth";
-import { all, get } from "@/lib/db";
+import { all, get, now } from "@/lib/db";
 import { paymentsLive } from "@/lib/payments";
 import { defaultPublicName, publicName } from "@/lib/leaderboard";
 import { endDueSeasons, ensureSeasons, formDuePods, sendDueDigests, joinableSeasonRow, podMembers, seasonMembership, type Season } from "@/lib/seasons";
@@ -44,6 +44,9 @@ export default async function SeasonsPage({ searchParams }: { searchParams: Prom
       )
     : [];
   const today = new Date();
+  // The season under way, if the member isn't in it: say plainly that it's closed to new members.
+  const running = await get<Season>("SELECT * FROM seasons WHERE starts_at <= ? AND ends_at > ? AND ended_at IS NULL AND join_until <= ? ORDER BY starts_at DESC LIMIT 1", now(), now(), now());
+  const runningClosed = running && running.id !== membership?.season_id ? running : undefined;
 
   return (
     <>
@@ -123,6 +126,7 @@ export default async function SeasonsPage({ searchParams }: { searchParams: Prom
         </form>
       )}
 
+      {runningClosed && <p className="small muted mt season-closed">The {runningClosed.name} is under way ({day(runningClosed.starts_at)} – {day(runningClosed.ends_at)}) and closed to new members. {joinable ? `The ${joinable.name} is open below.` : ""}</p>}
       {joinable && !joinedNext && joinable.id !== membership?.season_id && (
         <form action={joinSeasonAction} className="card mt" id="join">
           <input type="hidden" name="season_id" value={joinable.id} />

@@ -111,14 +111,14 @@ export async function releaseHeld(accountId: string): Promise<number> {
 
 export async function createAgreement(input: {
   seller: { id: string; name: string }; product: { id: string; title: string }; partnerEmail: string; partnerName: string;
-  splitPct: number; signedName: string; crmId?: string | null; matchId?: string | null;
+  splitPct: number; signedName: string; crmId?: string | null; matchId?: string | null; date?: string;
 }): Promise<Agreement> {
   const email = input.partnerEmail.trim().toLowerCase();
   const member = await get<{ id: string }>("SELECT id FROM users WHERE lower(email) = ?", email);
   const pct = feePct();
   const terms = agreementTerms({
     sellerName: input.signedName, partnerName: input.partnerName, partnerEmail: email, productTitle: input.product.title,
-    splitPct: input.splitPct, platformFeePct: pct, date: new Date().toISOString().slice(0, 10),
+    splitPct: input.splitPct, platformFeePct: pct, date: input.date ?? new Date().toISOString().slice(0, 10),
   });
   const agreementId = id();
   await run(

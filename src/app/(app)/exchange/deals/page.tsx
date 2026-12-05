@@ -5,6 +5,7 @@ import { money } from "@/lib/products";
 import { paymentsLive } from "@/lib/payments";
 import { accountForUser, feePct, payoutLabel, type Payout } from "@/lib/exchange";
 import { connectStripe, sendAgreement } from "@/app/actions/exchange";
+import { SendAgreementFields } from "@/app/components/SendAgreementFields";
 
 export const metadata = { title: "Agreements & payouts" };
 
@@ -93,16 +94,9 @@ export default async function DealsPage({ searchParams }: { searchParams: Promis
         {sp.match && <input type="hidden" name="match_id" value={sp.match} />}
         {crm && <input type="hidden" name="crm_id" value={crm.id} />}
         <h2>Send a split agreement</h2>
-        <p className="small muted">For a partner you matched with on the Exchange, or anyone you work with: they read and sign from an emailed link, no account needed. You sign first by typing your name.</p>
+        <p className="small muted">For a partner you matched with on the Exchange, or anyone you work with: they read and sign from an emailed link, no account needed. You sign first by typing your name, after reading the terms below.</p>
         {sp.agreement && ERRORS[sp.agreement] && <div className="notice error">{ERRORS[sp.agreement]}</div>}
-        <div className="grid grid-2">
-          <div className="field"><label>Product</label><select name="product_id" defaultValue={prefill.product || products.find((p) => !p.agreement_id)?.id}>{products.map((p) => <option key={p.id} value={p.id} disabled={Boolean(p.agreement_id)}>{p.title}{p.agreement_id ? " (has an agreement)" : ""}</option>)}</select></div>
-          <div className="field"><label>Partner&apos;s split (%)</label><input type="number" name="split_pct" min={1} max={90} defaultValue={prefill.split} required /></div>
-          <div className="field"><label>Partner&apos;s name</label><input type="text" name="partner_name" defaultValue={prefill.name} required /></div>
-          <div className="field"><label>Partner&apos;s email</label><input type="email" name="partner_email" defaultValue={prefill.email} required /></div>
-        </div>
-        <div className="field"><label>Type your full name to sign</label><input type="text" name="signed_name" defaultValue={user.name} required /></div>
-        <div className="field row"><input id="agree" type="checkbox" name="agree" /><label htmlFor="agree" style={{ margin: 0 }}>I agree to the split terms (shown to both sides before the partner signs) and to the {feePct()}% platform fee.</label></div>
+        <SendAgreementFields products={products} prefill={prefill} sellerName={user.name} feePct={feePct()} />
         <button className="btn primary" disabled={!products.length}>Sign and send</button>
       </form>
 

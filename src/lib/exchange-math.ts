@@ -58,6 +58,8 @@ export function matchOffer(offer: { niche: string; audience: string; platforms: 
   return { score, platforms, words: words.slice(0, 6) };
 }
 
+export const LEGAL_NOTE = "This is a simple template, not legal advice. Both sides should read it, and may want their own advice, before signing.";
+
 export type TermsInput = {
   sellerName: string;
   partnerName: string;
@@ -93,5 +95,5 @@ Product: "${t.productTitle}", sold through the seller's DigiProduct store
 
 8. Records. DigiProduct keeps a record of each sale and each payment under this agreement, visible to both sides.
 
-This is a simple template, not legal advice. Both sides should read it, and may want their own advice, before signing.`;
+${LEGAL_NOTE}`;
 }

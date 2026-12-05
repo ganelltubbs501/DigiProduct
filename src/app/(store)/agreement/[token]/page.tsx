@@ -5,6 +5,7 @@ import { accountForEmail, accountForUser, type Agreement } from "@/lib/exchange"
 import { declineAgreement, partnerConnectStripe, partnerEndAgreement, sendConnectCode, signAgreementAction } from "@/app/actions/exchange";
 import { AgreementDoc } from "@/app/components/AgreementDoc";
 import { ConfirmButton } from "@/app/components/ConfirmButton";
+import { LEGAL_NOTE } from "@/lib/exchange-math";
 
 export const metadata = { title: "Revenue split agreement", robots: { index: false, follow: false } };
 
@@ -31,7 +32,9 @@ export default async function PartnerAgreementPage({ params, searchParams }: { p
           <input type="hidden" name="token" value={token} />
           <input type="hidden" name="terms_hash" value={a.terms_hash} />
           <h2>Sign</h2>
-          <p className="small muted">Read the terms below first. Signing is binding between you and {a.seller_signed_name}; DigiProduct records the time and the name you type.</p>
+          <p className="small muted">Read the terms, then sign. Signing is binding between you and {a.seller_signed_name}; DigiProduct records the time and the name you type.</p>
+          <pre className="agreement-terms-sign" style={{ whiteSpace: "pre-wrap", fontFamily: "inherit", fontSize: 13, lineHeight: 1.5, maxHeight: 360, overflow: "auto", border: "1px solid var(--border)", borderRadius: 8, padding: 12 }}>{a.terms}</pre>
+          <p className="small muted legal-note">{LEGAL_NOTE}</p>
           {sp.error === "sign" && <div className="notice error">Type your full name and tick the box to sign.</div>}
           <div className="field"><label>Your full name</label><input type="text" name="signed_name" defaultValue={a.partner_name} required /></div>
           <div className="field row"><input id="agree" type="checkbox" name="agree" /><label htmlFor="agree" style={{ margin: 0 }}>I have read and agree to these terms.</label></div>
