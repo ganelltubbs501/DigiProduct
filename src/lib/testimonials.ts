@@ -26,10 +26,13 @@ export function formatQuote(q: Quote): string {
 
 /**
  * Replaces testimonial slots, in order, with real quotes. Reviews without text can't be quoted
- * and are skipped. Slots left over once quotes run out stay as they are.
+ * and are skipped, and so are quotes already on the page (from an earlier fill or quoted by the
+ * agent), so one review never appears twice. Slots left over once quotes run out stay as they are.
  */
 export function fillTestimonialSlots(content: string, quotes: Quote[]): { content: string; filled: number; slots: number } {
-  const usable = quotes.filter((q) => q.body.trim().length > 0);
+  const flat = (s: string) => s.replace(/\s+/g, " ").trim();
+  const page = flat(content);
+  const usable = quotes.filter((q) => q.body.trim().length > 0 && !page.includes(flat(q.body)));
   let i = 0;
   let slots = 0;
   const out = content.replace(TESTIMONIAL_SLOT, (m) => {

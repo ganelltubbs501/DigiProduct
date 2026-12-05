@@ -75,6 +75,15 @@ test("the canonical slot and older free-form variants are all filled; other brac
   assert.ok(testimonialRule().includes(TESTIMONIAL_SLOT_TEXT));
 });
 
+test("a review already on the page is not used again", () => {
+  const q = { rating: 5, body: "Saved me hours.", name: "Sam K." };
+  const once = fillTestimonialSlots("[TESTIMONIAL]\n\n[TESTIMONIAL]", [q]);
+  assert.equal(once.filled, 1);
+  const twice = fillTestimonialSlots(once.content, [q]);
+  assert.equal(twice.filled, 0);
+  assert.equal(twice.content, once.content);
+});
+
 test("testimonial slots are filled in order with real quotes; extra slots stay", () => {
   const copy = "Intro\n\n[TESTIMONIAL 1]\n\nMore\n\n[PLACEHOLDER: customer review]\n\n[Testimonial 3]";
   const r = fillTestimonialSlots(copy, [

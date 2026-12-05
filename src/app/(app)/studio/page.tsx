@@ -3,8 +3,8 @@ import { requireUser } from "@/lib/auth";
 import { all } from "@/lib/db";
 import { renderMarkdown } from "@/lib/markdown";
 import { deleteAsset, fillTestimonials } from "@/app/actions/studio";
-import { featuredReviews } from "@/lib/reviews";
-import { TESTIMONIAL_SLOT } from "@/lib/testimonials";
+import { featuredReviews, reviewerName } from "@/lib/reviews";
+import { fillTestimonialSlots, TESTIMONIAL_SLOT } from "@/lib/testimonials";
 import { Studio } from "@/app/components/Studio";
 import { AssetBody } from "@/app/components/AssetCard";
 import { ProductPicker } from "@/app/components/ProductPicker";
@@ -30,7 +30,8 @@ export default async function StudioPage({ searchParams }: { searchParams: Promi
     selected.id, user.id,
   );
 
-  const quotable = (await featuredReviews(selected.id)).filter((r) => r.body.trim()).length;
+  const quotes = (await featuredReviews(selected.id)).map((r) => ({ rating: r.rating, body: r.body, name: reviewerName(r) }));
+  const fillable = (s: string) => fillTestimonialSlots(s, quotes).filled;
   const slotCount = (s: string) => (s.match(TESTIMONIAL_SLOT) ?? []).length;
 
   return (
@@ -52,10 +53,10 @@ export default async function StudioPage({ searchParams }: { searchParams: Promi
             <AssetBody id={a.id} content={a.content} html={renderMarkdown(a.content)} />
             <div className="row mt">
               {slotCount(a.content) > 0 && (
-                quotable > 0 ? (
-                  <form action={fillTestimonials}><input type="hidden" name="id" value={a.id} /><button className="btn small primary">Fill {Math.min(quotable, slotCount(a.content))} testimonial slot{Math.min(quotable, slotCount(a.content)) === 1 ? "" : "s"} with featured reviews</button></form>
+                fillable(a.content) > 0 ? (
+                  <form action={fillTestimonials}><input type="hidden" name="id" value={a.id} /><button className="btn small primary">Fill {fillable(a.content)} testimonial slot{fillable(a.content) === 1 ? "" : "s"} with featured reviews</button></form>
                 ) : (
-                  <span className="small muted">{slotCount(a.content)} testimonial slot{slotCount(a.content) === 1 ? "" : "s"} waiting for real reviews. <Link href="/buyer-reviews">Feature a buyer review</Link> to fill them.</span>
+                  <span className="small muted">{slotCount(a.content)} testimonial slot{slotCount(a.content) === 1 ? "" : "s"} waiting for real reviews{quotes.some((q) => q.body.trim()) ? " (your featured reviews are already on this page)" : ""}. <Link href="/buyer-reviews">Feature another buyer review</Link> to fill {slotCount(a.content) === 1 ? "it" : "them"}.</span>
                 )
               )}
               <form action={deleteAsset}><input type="hidden" name="id" value={a.id} /><button className="btn small danger">Delete</button></form>
